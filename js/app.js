@@ -53,7 +53,7 @@ const tools=$('#tools-panel');
 $('#nav-title').textContent=t('Меню','Menu');
 $('#nav-practice').textContent=t('Тренировка','Training');
 $('#nav-course').textContent=t('Курсы и разбор','Courses and analysis');
-$('#nav-extra').textContent=t('Аккаунт и помощь','Account and help');
+$('#nav-extra').textContent=t('Дополнительно','More');
 $('#library').textContent=t('Библиотека','Library');
 $('#dismiss-tools').ariaLabel=t('Закрыть','Close');
 $('#invite').textContent=t('Поделиться сайтом','Share website');
@@ -113,6 +113,21 @@ const commonPrefix = (() => {
 })();
 
 let deck = memory(course);
+live.setCourse(deck);
+const coachRow=$('.coach-row');
+const idea=document.createElement('div');
+idea.id='course-plan';
+const heading=document.createElement('b');
+heading.textContent=t('Идея дебюта','Opening idea');
+idea.append(heading,course.intro);
+coachRow.prepend(idea);
+function fitIdea(){
+  idea.hidden=course.section!=='masters'||S.mode!=='learn'||S.view!==null||S.done||!isPhone();
+  if(!idea.hidden && idea.offsetHeight+24>coachRow.clientHeight-$('#bubble').offsetHeight)idea.hidden=true;
+}
+const coachSize=new ResizeObserver(fitIdea);
+coachSize.observe(coachRow);
+coachSize.observe($('#bubble'));
 let plan = makePlan(course,prog);
 function tierLines() { return new Set(plan.ids); }
 const isDiscovered = i => !!prog.discovered[i];
@@ -177,6 +192,7 @@ function syncBoard(opts = {}) {
   });
   cg.setAutoShapes(opts.shapes || []);
   live.show(ch.fen(),last);
+  fitIdea();
   updateEval(ch.fen());
   updateProgress();
   updateNav();
@@ -410,6 +426,7 @@ function viewPly(n) {
   cg.set({ fen: c.fen(), lastMove: last ? [last.from, last.to] : undefined, movable: { color: undefined, dests: new Map() }, check: c.inCheck() ? (c.turn() === 'w' ? 'white' : 'black') : false });
   cg.setAutoShapes([]);
   live.show(c.fen(),last);
+  fitIdea();
   updateEval(c.fen());
   updateNav();
   if(n===0)setCoach('Просмотр','Начальная позиция');

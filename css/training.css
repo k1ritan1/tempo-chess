@@ -49,3 +49,13 @@
 @media(max-width:899px){
   #tools-panel .nav-row :is(a,button) {min-height:44px}
 }
+#tools-panel #dismiss-tools {flex:none}
+.trainer-page #course-title {white-space:nowrap;display:block;overflow:hidden;text-overflow:ellipsis}
+#course-plan {display:none}
+@media(max-width:899px){
+  .trainer-page .coach-row {position:relative}
+  #course-plan:not([hidden]) {display:block;position:absolute;inset:10px 16px auto;color:var(--muted);font:14px/1.42 system-ui}
+  #course-plan b {display:block;margin-bottom:4px;color:var(--lilac)}
+}
+.trainer-page #course-title::after {content:none}
+.trainer-page #course-title {white-space:normal;display:-webkit-box}

@@ -82,6 +82,10 @@ require('./server.cjs')(async(baseURL)=>{
  await p.goto('/train.html?course=ponziani');
  await p.waitForSelector('cg-board piece');
  if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
+ await p.click('.live-toggle');
+ assert.match(await p.locator('#rates').innerText(),/В курсе · 8/);
+ assert.match(await p.locator('#rates').innerText(),/100%/);
+ await p.click('.live-toggle');
  await p.click('#tools');
  await p.waitForSelector('#tools-panel .nav-row svg');
  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>window.copied=url}}));

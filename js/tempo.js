@@ -377,6 +377,7 @@ async function open() {
   history.replaceState(null, "", "?course=" + encodeURIComponent(id));
   localStorage.setItem("tempo:last", id);
   deck = memory(course);
+  live.setCourse(deck);
   stats = deck.stats;
   el("full").href = "train.html?course=" + encodeURIComponent(id);
   plan = makePlan(course, getProgress(id), true);

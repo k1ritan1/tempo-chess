@@ -4,9 +4,32 @@ const secretKey = "lichess-explorer-token";
 let token =
   sessionStorage.getItem(secretKey) || localStorage.getItem(secretKey) || "";
 let rating = localStorage.getItem("explorer-rating") || "1600";
-let enabled = !!token && localStorage.getItem("explorer-enabled") === "yes";
+let enabled = localStorage.getItem("explorer-enabled") === "yes";
 const cache = new Map();
 const panels = new Set();
+let courseKeys=[];
+function showCourseMoves(fen,results){
+  const prefix=fen.split(' ').slice(0,4).join(' ')+' ';
+  const counts=new Map();
+  for(const line of courseKeys){
+    for(const key of line){
+      if(!key.startsWith(prefix))continue;
+      const move=key.slice(prefix.length);
+      counts.set(move,(counts.get(move)||0)+1);
+    }
+  }
+  const total=[...counts.values()].reduce((a,b)=>a+b,0);
+  const label=document.createElement('span');
+  label.textContent=total?t('В курсе','In course')+' · '+total:t('В курсе нет продолжений','No course moves');
+  results.append(label);
+  for(const [san,count] of [...counts].sort((a,b)=>b[1]-a[1])){
+    const item=document.createElement('span');
+    const rate=document.createElement('b');
+    rate.textContent=Math.round(100*count/total)+'%';
+    item.append(san+' ',rate);
+    results.append(item);
+  }
+}
 let running = false,
   nextAllowed = 0,
   timeout;
@@ -14,7 +37,7 @@ let running = false,
 function refresh() {
   clearTimeout(timeout);
   for (const panel of panels) panel.paint();
-  if (enabled && !running) timeout = setTimeout(requestLatest, 170);
+  if (token && enabled && !running) timeout = setTimeout(requestLatest, 170);
 }
 function current() {
   return [...panels]
@@ -34,7 +57,7 @@ function percent(move, total) {
 }
 async function requestLatest() {
   const panel = current();
-  if (!enabled || !panel || running) return;
+  if (!token || !enabled || !panel || running) return;
   const fen = [panel.last?.before, panel.fen].find(
     (f) => f && !cache.has(cacheKey(f)),
   );
@@ -163,7 +186,7 @@ export function explorer(root, results) {
   root.innerHTML =
     '<button type="button" class="live-toggle">Частоты</button><button type="button" class="live-settings" title="Рейтинг и токен Lichess"></button>';
   const [toggle, config] = root.children;
-  toggle.onclick = () => (token ? setEnabled(!enabled) : settings());
+  toggle.onclick = () => setEnabled(!enabled);
   config.onclick = settings;
   const panel = {
     root,
@@ -172,14 +195,20 @@ export function explorer(root, results) {
 
     paint() {
       toggle.setAttribute("aria-pressed", enabled);
-      if (token) toggle.textContent = "Частоты";
+      toggle.textContent = t("Частоты","Frequencies");
       toggle.title = enabled
         ? "Выключить частоты Lichess (F)"
         : "Включить частоты Lichess (F)";
-      config.textContent = rating + " ▾";
+      config.textContent = token?rating+" ▾":t("Курс","Course")+" ▾";
+      if(!token)toggle.title=t("Доля ходов в вариантах курса (F)","Move distribution in this course (F)");
+      config.title=t('Настроить Lichess Explorer','Configure Lichess Explorer');
       results.hidden = !enabled;
       results.replaceChildren();
       if (!enabled) return showBadge(board);
+      if(!token){
+        showBadge(board);
+        return showCourseMoves(this.fen,results);
+      }
       let value;
       const data = cache.get(cacheKey(this.fen));
       if (this.last) {
@@ -225,6 +254,10 @@ export function explorer(root, results) {
   panels.add(panel);
   panel.paint();
   return {
+    setCourse(deck) {
+      courseKeys=deck.keys;
+      refresh();
+    },
     show(fen, last) {
       if (panel.fen !== fen || panel.last?.before !== last?.before) {
         panel.fen = fen;

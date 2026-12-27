@@ -1,5 +1,6 @@
+import {profile as localStorage,owner as profileOwner} from './profile.js';
 const endpoint = "http://127.0.0.1:8771/progress";
-const enabled = location.origin === "http://127.0.0.1:8770";
+const enabled = !profileOwner && location.origin === "http://127.0.0.1:8770";
 const dirty = new Set(JSON.parse(localStorage.getItem("backup:dirty") || "[]"));
 let writing = false;
 function mark() {
@@ -48,7 +49,7 @@ if (enabled) {
         if (!dirty.has(k) && localStorage.getItem(k) === null)
           localStorage.setItem(k, v);
       }
-      for (const k of Object.keys(localStorage)) {
+      for (const k of localStorage.keys()) {
         if (/^(tempo|openreps):/.test(k) && !(k in snapshot)) dirty.add(k);
       }
       mark();

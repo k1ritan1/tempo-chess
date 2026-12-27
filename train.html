@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0a0c">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>OpenReps Trainer</title>
+  <title>Темп</title>
   <meta name="description" content="Free opening trainer: learn, practice and drill chess opening repertoires with coach notes.">
     <link rel="stylesheet" href="vendor/chessground.base.css">
   <link rel="stylesheet" href="css/style.css">
@@ -15,9 +15,12 @@
 <body class="trainer-page">
   <link rel="stylesheet" href="css/plan.css">
   <link rel="stylesheet" href="css/training.css">
+<link rel="stylesheet" href="css/system.css">
 <header class="site-head">
     <a class="brand" href="./"><span class="logo"></span>Темп</a>
     <div class="head-progress"><div class="pbar"><i id="pbar-desk"></i></div></div>
+    <button id="stats-head"></button>
+    <button id="account-head"></button>
     <a class="pill-btn" href="library.html">Библиотека</a>
   </header>
 
@@ -84,7 +87,7 @@
   <dialog id="tools-panel" aria-labelledby="nav-title" class="plan-dialog">
     <div class="nav-head"><h2 id="nav-title"></h2><button id="dismiss-tools">×</button></div>
     <section><h3 id="nav-practice"></h3>
-      <a id="review"></a><a id="quick">Быстрая тренировка</a>
+      <button id="review"></button>
       <a id="tactics" href="tactics.html">Тактика</a><a id="blind" href="blindfold.html">Вслепую</a>
     </section>
     <wa-divider></wa-divider>
@@ -95,7 +98,7 @@
     </section>
     <wa-divider></wa-divider>
     <section><h3 id="nav-extra"></h3>
-      <button id="keys">Горячие клавиши</button><button id="invite"></button><button id="cloud">Войти</button>
+      <button id="personal"></button><button id="keys">Горячие клавиши</button><button id="invite"></button><button id="cloud">Войти</button>
     </section>
     <output id="share-status"></output>
   </dialog>

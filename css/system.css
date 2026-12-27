@@ -1,0 +1,51 @@
+:root,body.trainer-page {
+  color-scheme:dark;
+  --bg:oklch(16% .013 250);
+  --panel:oklch(21% .017 250);
+  --panel-2:oklch(26% .018 250);
+  --panel-3:oklch(31% .02 250);
+  --text:oklch(97% .006 95);
+  --muted:oklch(79% .019 244);
+  --line:rgb(255 255 255 / .12);
+  --mint:oklch(84% .115 160);
+  --accent:var(--mint);
+  --accent-grad:oklch(43% .09 163);
+  --lilac:var(--mint);
+  accent-color:var(--mint);
+  scrollbar-color:var(--panel-3) transparent;
+}
+body {font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+:focus-visible {outline:2px solid var(--mint);outline-offset:2px}
+::selection {background:oklch(46% .09 165);color:white}
+body .plan-dialog,body .popover,body .modal {background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px}
+body .plan-dialog :is(button,select,input),body .pill-btn.blue {background:var(--panel-3);color:var(--text);border-radius:8px}
+body .plan-dialog input {max-width:100%;padding:9px;border:1px solid var(--line);min-width:0}
+body .plan-dialog input[type=range] {padding:0;accent-color:var(--mint)}
+body .plan-dialog #depth-go,body .plan-dialog button[type=submit],body .pill-btn.blue {background:var(--mint);color:var(--bg)}
+body .plan-dialog p,.rankings details p span {color:var(--muted)}
+.rankings summary::after {display:none}
+.rankings details p strong,body .rankings h3 {color:var(--mint)}
+body .rankings h3 {font-size:13px;margin:14px 0 3px}
+body .pbar {height:5px;background:var(--panel-3)}
+body .pbar i {background:var(--mint)}
+.site-head .brand:before {content:"♞";color:var(--mint);font:30px Georgia}
+.site-head .brand {font-size:22px}
+.site-head button {font-size:14px;font-weight:600;min-height:40px}
+#account-head {color:var(--mint)}
+body .personal {width:min(460px,94vw)}
+.personal header,.personal a {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.personal h2 {margin:0;font-size:21px}
+.personal header button {flex:none}
+.personal a {padding:13px 0;text-decoration:none;border-top:1px solid var(--line)}
+.personal a:hover {color:var(--mint)}
+.personal small {white-space:nowrap;color:var(--muted)}
+.personal h3 {font-size:15px;margin:24px 0 12px}
+.week {display:flex;align-items:end}
+.week div {flex:1;display:grid;justify-items:center;gap:5px;font-size:14px}
+.week i {width:50%;background:var(--mint);border-radius:4px}
+.account label {display:grid;gap:6px;justify-content:stretch}
+.account input {width:100%;font-size:16px}
+.account h2 {margin-top:0}
+.account [value=link] {width:100%;color:var(--mint);background:none}
+.account .presets button:first-child {background:var(--mint);color:var(--bg)}
+.account p {overflow-wrap:anywhere}

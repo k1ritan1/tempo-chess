@@ -6,8 +6,32 @@ const lines = [
   'd4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 a4',
   'd4 d5 c4 e5 dxe5 d4 Nf3 Nc6 a3',
   'd4 d5 c4 Nc6 Nf3 Bg4 cxd5',
+  'd4 d5 c4 e6 Nc3 Nf6 Bg5 Bb4 e3 c5 Nf3 h6 Bxf6',
+  'd4 d5 c4 e6 Nc3 Bb4 e3 Nf6 Bd3 O-O Nf3',
+  'd4 d5 c4 Nf6 cxd5 Bf5 e3 Nxd5 Nd2',
+  'd4 d5 c4 e6 Nc3 c6 Nf3 dxc4 a4 Bb4 e3 b5 Bd2',
+  'd4 d5 c4 dxc4 e3 Nf6 Bxc4 c5 Nc3 e6 dxc5 Qxd1+ Kxd1',
+  'd4 d5 c4 dxc4 e3 e6 Bxc4 c5 Nf3 a6 Bd2',
+  'd4 d5 c4 c6 Nf3 Nf6 Nc3 e6 e3 Be7 Be2 dxc4 a4',
+  'd4 d5 c4 c6 Nf3 e6 e3 Nf6 Bd3 Be7 O-O',
+  'd4 d5 c4 e5 dxe5 d4 Nf3 Bb4+ Bd2 Nc6 Bxb4 Nxb4 Nbd2',
+  'd4 d5 c4 e5 dxe5 dxc4 Qxd8+ Kxd8 Nf3 Ke8 Bd2',
+  'd4 d5 c4 Nc6 Nf3 e6 Nc3 Bb4 Bd2 Nf6 e3',
+  'd4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 e3 c6 Bd3',
+  'd4 d5 c4 e6 Nc3 Be7 Bf4 Nf6 e3 O-O Nf3',
+  'd4 d5 c4 e6 Nc3 c6 Nf3 Bb4 Qb3 a5 a3 Be7 Bf4',
+  'd4 d5 c4 dxc4 e3 Nf6 Bxc4 a6 Nf3 c5 O-O e6 a4',
+  'd4 d5 c4 dxc4 e3 e5 Bxc4 exd4 exd4 Bd6 Nc3',
+  'd4 d5 c4 c6 Nf3 Nf6 Nc3 g6 cxd5 cxd5 Bf4 Qb6 Qb3',
+  'd4 d5 c4 c6 Nf3 g6 Bf4 dxc4 e3 Be6 Qc2',
+  'd4 d5 c4 e5 dxe5 d4 Nf3 c5 e3 Nc6 exd4 cxd4 Bd3',
+  'd4 d5 c4 e5 dxe5 Ne7 Nf3 Nbc6 cxd5 Qxd5 Qxd5',
+  'd4 d5 c4 Nc6 Nf3 e5 dxe5 Nge7 cxd5 Qxd5 Qxd5',
+  'd4 d5 c4 e6 Nc3 Nf6 Bg5 dxc4 e3 c5 Nf3 cxd4 Nxd4',
+  'd4 d5 c4 e6 Nc3 a6 cxd5 exd5 Bf4 Nf6 Nf3',
+  'd4 d5 c4 e6 Nc3 c6 Nf3 Nd7 e4 dxe4 Nxe4 Ngf6 Bd3',
 ].map(path=>({moves:path.split(' ')}));
 export default {
   id:'queens-gambit', color:'white', lines,
-  tiers:[{name:t('Основы','Basics'),count:3},{name:t('Весь курс','Full course'),count:lines.length}]
+  tiers:[{name:t('Основы','Basics'),count:3},{name:t('Продолжения','Continuations'),count:15},{name:t('Весь курс','Full course'),count:lines.length}]
 };

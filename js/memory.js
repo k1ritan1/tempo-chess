@@ -1,3 +1,4 @@
+import {profile as localStorage} from './profile.js';
 // ts-fsrs 5.2.3, shared by the guided course and the position trainer.
 import { createEmptyCard, fsrs, Rating } from "../vendor/fsrs.mjs";
 import { Chess } from "../vendor/chess.js";

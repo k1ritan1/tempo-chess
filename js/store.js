@@ -1,3 +1,4 @@
+import {profile as localStorage} from './profile.js';
 import {persist} from './backup.js';
 const PREFIX = 'openreps:';
 

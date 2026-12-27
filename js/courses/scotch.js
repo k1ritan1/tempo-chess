@@ -6,8 +6,32 @@ const lines = [
   'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 d6 Nc3',
   'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 d6 Nc3 Nf6 Be2',
   'e4 e5 Nf3 Nc6 d4 d6 dxe5 dxe5 Qxd8+',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Bxd4 Bxd4 Nxd4 Qxd4 Qf6 e5',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bb4+ c3 Bc5 Nxc6 bxc6 Bf4',
+  'e4 e5 Nf3 Nc6 d4 Nxd4 Nxd4 exd4 Qxd4 Qf6 Qc4',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nf6 Nxc6 dxc6 Qxd8+ Kxd8 Nc3 Bd6 Be3',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Bc5 Be3 Nge7 Nf3 Qh5 Qd2',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 Qf6 Qc4 c6 Nc3 b5 Qd3',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 d6 Nc3 a6 Be3 Nf6 Qd2 Ng4 Bf4',
+  'e4 e5 Nf3 Nc6 d4 d6 dxe5 Nxe5 Nxe5 dxe5 Qxd8+ Kxd8 Bc4',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Qe7 Nc3 Nxd4 Bxd4 Nf6 f3',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 d5 Nc3 dxe4 Bb5 Bd7 O-O',
+  'e4 e5 Nf3 Nc6 d4 Bd6 d5 Nce7 Nc3 c6 Qd3',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Nxd4 Qxd4 Qf6 e5 Qb6 Qe4',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 Ne7 Nc3 Nc6 Qe3 Be7 Bd2',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 d6 Nc3 Be7 Bb5 Bd7 Nf5 Bxf5 exf5',
+  'e4 e5 Nf3 Nc6 d4 d6 dxe5 Bg4 exd6 Bxd6 h3 Bh5 Bb5',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Nxd4 Bxd4 Bxd4 Qxd4 Qf6 e5',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qf6 Nb5 Bc5 f4 Kd8 N1c3',
+  'e4 e5 Nf3 Nc6 d4 d5 Nxe5 dxe4 Bb5 Bd7 Bxc6',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 a6 Nf5 Qd8 h4 h6 Be3',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4 Qxd4 c6 Nc3 d6 Bf4 Qb6 O-O-O',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 d6 Nc3 h6 Bb5 Bd7 O-O Nf6 Re1',
+  'e4 e5 Nf3 Nc6 d4 d6 dxe5 Qe7 Bg5 Qe6 Bb5 Bd7 Nc3',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Bc5 Be3 Bb6 Nf5 Bxe3 Nxe3 d6 Qd2',
+  'e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Qh4 Nc3 Qd8 Nd5 Nf6 Nb5 Nxd5 exd5',
 ].map(path=>({moves:path.split(' ')}));
 export default {
   id:'scotch', color:'white', lines,
-  tiers:[{name:t('Основы','Basics'),count:3},{name:t('Весь курс','Full course'),count:lines.length}]
+  tiers:[{name:t('Основы','Basics'),count:3},{name:t('Продолжения','Continuations'),count:15},{name:t('Весь курс','Full course'),count:lines.length}]
 };

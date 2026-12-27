@@ -1,3 +1,4 @@
+import {branchViews} from './branches.js';
 import {t,english,resumeOnSwitch} from './language.js';
 import {names} from './ru.js';
 import {loadCourse} from './courses.js';
@@ -49,6 +50,12 @@ function setup(course){
  $('#scope').hidden=plan.count===course.lines.length;
  $('#scope span').textContent=t('Только мой план','My plan only')+' · '+plan.count;
  filter.onchange=render;
+ const showTree=branchViews(course,plan,path=>{
+   game.reset();
+   history=[...path];cursor=history.length;
+   history.forEach(move=>game.move(move));
+   render();
+ });
  const resume=resumeOnSwitch(()=>({id,history,cursor,filtered:filter.checked}));
  filter.checked=resume?.id===id && !!resume.filtered && !$('#scope').hidden;
  const selected=course.lines[Number(query.get('line'))-1];
@@ -121,6 +128,7 @@ function setup(course){
    const played=history.slice(0,cursor);
    $('h1').textContent=list.childElementCount?t('Продолжения','Continuations'):
      branches?t('Нет продолжений в плане','No continuations in your plan'):t('Конец ветки','End of branch');
+   showTree(played,filter.checked);
    const matches=line=>played.every((m,i)=>line.moves[i]===m);
    const original=course.lines.findIndex(matches);
    const idx=filter.checked?(plan.ids.find(i=>matches(course.lines[i]))??-1):original;

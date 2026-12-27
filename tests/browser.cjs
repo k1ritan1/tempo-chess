@@ -12,6 +12,9 @@ require('./server.cjs')(async(baseURL)=>{
  await p.waitForSelector("#depth-go");
  await p.fill('.plan-editor input[type=number]', '5');
  await p.selectOption('.plan-editor select',{index:1});
+ await p.waitForSelector('.rankings details');
+ assert.equal(await p.locator('.rankings details').count(),5);
+ assert.ok(!(await p.locator('.rankings').innerText()).includes('434 · 0'));
  await p.click("#depth-go");
  for(const path of ['/quick.html?course=italian','/train.html?course=italian']){
    await p.goto(path);
@@ -83,7 +86,7 @@ require('./server.cjs')(async(baseURL)=>{
  await p.waitForSelector('cg-board piece');
  if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
  await p.click('.live-toggle');
- assert.match(await p.locator('#rates').innerText(),/В курсе · 8/);
+ assert.match(await p.locator('#rates').innerText(),/В курсе · 30/);
  assert.match(await p.locator('#rates').innerText(),/100%/);
  await p.click('.live-toggle');
  await p.click('#tools');
@@ -105,12 +108,15 @@ require('./server.cjs')(async(baseURL)=>{
  (await import('/js/memory.js')).memory(c).record(0,2,'again');
  });
  await p.reload();
- await p.click('#more summary');
+ await p.waitForSelector("cg-board piece");
+ if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
+ await p.click('#tools');
  await p.click('#progress');
  await p.click('.due-position');
- assert.equal(await p.locator('[data-mode=weak]').getAttribute('aria-pressed'),'true');
+ assert.ok(await p.locator('#mode-list [data-mode=practice].active').count());
  await p.waitForSelector('cg-board square.last-move');
- await p.click('#more summary');
+ if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
+ await p.click('#tools');
  await p.click('#tree');
  await p.waitForSelector('#branches button');
  await p.click('#branches button');
@@ -149,6 +155,15 @@ require('./server.cjs')(async(baseURL)=>{
  await p.click('#branches button');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  assert.equal(await p.locator('h1').textContent(),'Continuations');
+ await p.locator('.view-tabs button').nth(1).click();
+ await p.waitForSelector('.diagram svg path',{state:'attached'});
+ await p.locator('.diagram button').nth(2).click();
+ assert.equal(await p.locator('#path button').count(),3);
+ await p.locator('.view-tabs button').nth(2).click();
+ assert.match(await p.locator('.diagram').textContent(),/%/);
+ await p.locator('.view-tabs button').nth(3).click();
+ await p.locator('.outline button').first().click();
+ assert.equal(await p.locator('.outline>div').count(),1);
  await p.goto('/train.html?course=caro-kann&line=1');
  await p.waitForSelector('cg-board piece');
  assert.equal(await p.evaluate(async()=>{
@@ -191,6 +206,7 @@ require('./server.cjs')(async(baseURL)=>{
  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('tempo:scandinavian')).errors),{});
  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('openreps:progress:scandinavian')||'{}').discovered||{}),{});
  assert.deepEqual(errors,[]);
+ await require("./cloud.cjs")(browser,baseURL);
  console.log("OK");
  }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

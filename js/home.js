@@ -1,3 +1,4 @@
+import {profile as localStorage} from './profile.js';
 import {persist} from './backup.js';
 import {english,t} from './language.js';
 import {names} from './ru.js';

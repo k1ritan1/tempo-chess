@@ -1,3 +1,4 @@
+import {profile as localStorage} from './profile.js';
 import {persist} from './backup.js';
 // Blindfold chess by voice: the bot speaks its moves, you speak yours.
 import { Chessground } from '../vendor/chessground.min.js';

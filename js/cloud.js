@@ -1,9 +1,16 @@
+import {profile,owner,switchPlayer} from './profile.js';
+import {t} from './language.js';
 import "./backup.js";
 const button = document.querySelector("#cloud");
 const local = ['localhost','127.0.0.1'].includes(location.hostname);
-const config = local ? await fetch('supabase.local.json').then(r=>r.ok?r.json():null).catch(()=>null) : null;
+const config=await fetch(local?'supabase.local.json':'public-config.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
 if (!config) {
-  if (button) button.hidden=true;
+  if(button){
+    button.textContent=t('Нет связи с облаком','Cloud offline');
+    button.onclick=()=>location.reload();
+    const top=document.querySelector('#account-head');
+    if(top)top.textContent=button.textContent;
+  }
 } else {
   connectCloud(config);
 }
@@ -11,10 +18,12 @@ function connectCloud({url,publishable}) {
 const client = window.supabase.createClient(url, publishable);
 const prefix = "sync:";
 const allowed = (k) =>
-  k !== "openreps:time" && /^(tempo:(?!last$)|openreps:)/.test(k);
+  /^(tempo:(?!last$|my-)|openreps:(clock:|settings$|custom-courses$|tactics$|progress:(?!my-)))/.test(k);
 let account, active, timeout;
 function label(text) {
   if (button) button.textContent = text;
+  const top=document.querySelector('#account-head');
+  if(top)top.textContent=text;
 }
 async function digest(value) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -25,7 +34,7 @@ async function digest(value) {
 async function reconcile(choose) {
   const player = account;
   if (!player) return;
-  label("Обновление…");
+  label(t('Обновление…','Syncing…'));
   const table = () => client.from("tempo_progress");
   const { data, error } = await table()
     .select("item,revision")
@@ -34,7 +43,7 @@ async function reconcile(choose) {
   const remote = new Map(data.map((row) => [row.item, row]));
   const keys = new Set([
     ...remote.keys(),
-    ...Object.keys(localStorage).map((k) =>
+    ...profile.keys().map((k) =>
       k.startsWith(prefix) ? k.slice(prefix.length) : k,
     ),
   ]);
@@ -42,8 +51,8 @@ async function reconcile(choose) {
   for (const item of keys) {
     if (!allowed(item)) continue;
     const row = remote.get(item);
-    const old = JSON.parse(localStorage.getItem(prefix + item) || "null");
-    const payload = localStorage.getItem(item);
+    const old = JSON.parse(profile.getItem(prefix + item) || "null");
+    const payload = profile.getItem(item);
     const hash = await digest(payload);
     let revision = row?.revision;
     if (row && old?.revision === revision && hash === old.hash) continue;
@@ -70,16 +79,16 @@ async function reconcile(choose) {
       let download = cloudChange && !localChange;
       if (cloudChange && localChange) {
         if (!choose) {
-          label("Выбрать версию");
+          label(t('Выбрать версию','Resolve conflict'));
           return;
         }
         const choice = prompt(
-          "Две версии " +
+          t("Две версии ","Two versions of ") +
             item +
-            ". Введите 1 для облака или 2 для этого устройства.",
+            t(". Введите 1 для облака или 2 для этого устройства.",". Enter 1 for cloud or 2 for this device."),
         );
         if (!["1", "2"].includes(choice)) {
-          label("Выбрать версию");
+          label(t('Выбрать версию','Resolve conflict'));
           return;
         }
         download = choice === "1";
@@ -100,34 +109,35 @@ async function reconcile(choose) {
       const result = await request.select("revision").single();
       if (result.error) throw result.error;
     }
-    localStorage.setItem(prefix + item, JSON.stringify({ hash, revision }));
+    profile.setItem(prefix + item, JSON.stringify({ hash, revision }));
   }
   if (incoming.length) {
-    if (incoming.some((x) => localStorage.getItem(x.item) !== x.payload)) {
-      label("Повторить синхронизацию");
+    if (incoming.some((x) => profile.getItem(x.item) !== x.payload)) {
+      label(t('Повторить синхронизацию','Retry sync'));
       return;
     }
     for (const { item, row, hash } of incoming) {
-      if (row.payload === null) localStorage.removeItem(item);
-      else localStorage.setItem(item, row.payload);
-      localStorage.setItem(
+      if (row.payload === null) profile.removeItem(item);
+      else profile.setItem(item, row.payload);
+      profile.setItem(
         prefix + item,
         JSON.stringify({ hash, revision: row.revision }),
       );
       window.dispatchEvent(new CustomEvent("cloud-restore", { detail: item }));
     }
-    location.reload();
+    if(incoming.some(x=>!x.item.startsWith("openreps:clock:")))location.reload();
   }
-  label("Сохранено");
+  label(t('Сохранено','Synced'));
 }
 function sync(choose = false) {
   if (!account) return;
   if (active) {
+    if(choose)return active.then(()=>sync(true));
     queue();
     return active;
   }
   active = reconcile(choose)
-    .catch(() => label("Повторить"))
+    .catch(() => label(t('Повторить','Retry')))
     .finally(() => (active = null));
   return active;
 }
@@ -137,29 +147,36 @@ function queue() {
   timeout = setTimeout(sync, 1400);
 }
 async function connect(session) {
-  if (!session) {
-    label("Войти");
-    return;
+  const id=session?.user.id;
+  if(!id){
+    if(owner)return switchPlayer(null);
+    return label(t('Войти','Sign in'));
   }
-  const owner = localStorage.getItem("tempoOwner");
-  if (owner && owner !== session.user.id) {
-    await client.auth.signOut({ scope: "local" });
-    throw Error("Для другого аккаунта используйте отдельный профиль браузера.");
+  if(id!==owner){
+    const guest=Object.keys(window.localStorage).filter(allowed);
+    const dest='player/'+id+'/';
+    const existing=Object.keys(window.localStorage).some(k=>k.startsWith(dest));
+    const oldOwner=window.localStorage.getItem('tempoOwner');
+    if(!owner&&!existing&&guest.length&&(!oldOwner||oldOwner===id)&&
+      confirm(t('Скопировать гостевой прогресс и курсы в этот аккаунт? Отмена оставит их в гостевом режиме.','Copy guest progress and courses to this account? Cancel keeps them in guest mode.'))){
+      for(const k of guest)window.localStorage.setItem(dest+k,window.localStorage.getItem(k));
+    }
+    return switchPlayer(id);
   }
-  account = session.user.id;
-  localStorage.setItem("tempoOwner", account);
+  account=id;
   await sync();
 }
 function panel() {
   const dialog = document.createElement("dialog");
-  dialog.className = "plan-dialog";
+  dialog.className = "plan-dialog account";
   dialog.innerHTML = account
-    ? `<h2>Синхронизация</h2><p></p><button id="sync">Синхронизировать</button> <button id="out">Выйти</button>`
-    : `<form><h2>Прогресс в облаке</h2>
-    <p>После входа курсы и прогресс этого браузера будут синхронизироваться с вашим аккаунтом.</p>
+    ? `<h2>${t('Синхронизация','Sync')}</h2><p></p><button id="sync">${t('Синхронизировать','Sync now')}</button> <button id="out">${t('Выйти','Sign out')}</button>`
+    : `<form><h2>${t('Прогресс в облаке','Cloud progress')}</h2>
+    <p>${t('Ваши курсы и прогресс будут доступны на других устройствах.','Your courses and progress will be available on your other devices.')}</p>
     <label>Email <input required type="email" autocomplete="email"></label>
-    <label>Пароль <input required type="password" autocomplete="current-password" minlength="8"></label>
-    <div class="presets"><button>Войти</button><button value="signup">Создать аккаунт</button></div>
+    <label>${t("Пароль","Password")} <input required type="password" autocomplete="current-password" minlength="8"></label>
+    <div class="presets"><button>${t('Войти','Sign in')}</button><button value="signup">${t('Создать аккаунт','Create account')}</button></div>
+    <button value="link" formnovalidate>${t('Получить ссылку для входа','Email a sign-in link')}</button>
     <p role="status"></p></form>`;
   const close = document.createElement("button");
   close.textContent = "Закрыть";
@@ -175,17 +192,19 @@ function panel() {
         ({ data }) =>
           (dialog.querySelector("p").textContent =
             (data.session?.user.email || "") +
-            " · При выходе локальный прогресс останется на устройстве."),
+            t(" · При выходе откроется гостевой профиль."," · Signing out returns you to the guest profile.")),
       );
     dialog.querySelector("#sync").onclick = () => {
       dialog.close();
       sync(true);
     };
     dialog.querySelector("#out").onclick = async () => {
-      await active;
-      await client.auth.signOut({ scope: "local" });
+      await sync();
+      clearTimeout(timeout);
+      const {error}=await client.auth.signOut({scope:'local'});
+      if(error){dialog.querySelector('p').textContent=error.message;return}
       account = null;
-      label("Войти");
+      switchPlayer(null);
       dialog.close();
     };
     return;
@@ -196,34 +215,52 @@ function panel() {
     const [email, password] = form.querySelectorAll("input");
     const status = form.querySelector("[role=status]");
     const signup = e.submitter?.value === "signup";
-    status.textContent = "Подключение…";
+    if(form.inert)return;
+    form.inert=true;
+    status.textContent = t("Подключение…","Connecting…");
     const credentials = { email: email.value.trim(), password: password.value };
     try {
+      if(e.submitter?.value==='link'){
+        if(!email.checkValidity()){status.textContent=t('Проверьте адрес почты','Check your email address');return}
+        const {error}=await client.auth.signInWithOtp({email:credentials.email,options:{emailRedirectTo:new URL('train.html',location.href).href}});
+        if(error)throw error;
+        status.textContent=t('Откройте ссылку из письма на этом устройстве.','Open the link from your email on this device.');
+        return;
+      }
       const { data, error } = signup
-        ? await client.auth.signUp(credentials)
+        ? await client.auth.signUp({...credentials,options:{emailRedirectTo:new URL("train.html",location.href).href}})
         : await client.auth.signInWithPassword(credentials);
       if (error) throw error;
       if (!data.session) {
         status.textContent =
-          "Подтвердите email по ссылке из письма и войдите здесь.";
+          t("Подтвердите email по ссылке из письма и войдите здесь.","Confirm your email, then sign in here.");
         return;
       }
       await connect(data.session);
       dialog.close();
     } catch (error) {
-      status.textContent = error.message;
-    }
+      status.textContent = /not authorized|email_address_not_authorized/i.test(error.code+' '+error.message)
+        ? t('Почтовый сервис пока не отправляет письма на этот адрес. Можно продолжать как гость.','Email delivery is unavailable for this address. Guest training is still available.')
+        : error.message;
+    }finally{form.inert=false}
   };
 }
-if (button) button.onclick = panel;
+if(button)button.onclick=panel;
+client.auth.onAuthStateChange((event,session)=>{
+  if(event==='SIGNED_OUT'&&owner)switchPlayer(null);
+  if(event==='SIGNED_IN'&&account&&session.user.id!==account)location.reload();
+});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue();else sync()});
 window.addEventListener("tempo-save", (e) => {
-  if (allowed(e.detail)) queue();
+  if(e.detail.startsWith('openreps:clock:')){
+    if(document.hidden)sync();
+  }else if(allowed(e.detail))queue();
 });
 window.addEventListener("online", queue);
 window.addEventListener("focus", queue);
 client.auth
   .getSession()
   .then(({ data }) => connect(data.session))
-  .catch(() => label("Войти"));
+  .catch(() => label(t('Войти','Sign in')));
 
 }

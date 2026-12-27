@@ -11,3 +11,4 @@ data/
 supabase.local.json
 js/courses/my-*.js
 js/notes/my-*.js
+public-config.json

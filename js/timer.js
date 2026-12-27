@@ -1,7 +1,10 @@
+import {profile as localStorage,owner} from './profile.js';
 import {persist} from './backup.js';
 // Study-time tracker. Counts seconds only while the page is visible, focused and
 // not idle (no input for IDLE_MS). Totals are stored per local calendar day.
-const KEY = 'openreps:time';
+const device=window.localStorage.getItem('tempo.device')||crypto.randomUUID();
+window.localStorage.setItem('tempo.device',device);
+const KEY = owner?'openreps:clock:'+device:'openreps:time';
 const IDLE_MS = 5 * 60 * 1000;
 
 const pad = n => String(n).padStart(2, '0');
@@ -51,6 +54,11 @@ export function onTimerTick(fn) { listeners.add(fn); }
 // Totals in seconds, including the not-yet-saved part.
 export function timeStats(now = new Date()) {
   const all = load();
+  if(owner)for(const key of localStorage.keys()){
+    if(key===KEY||!key.startsWith('openreps:clock:'))continue;
+    for(const [date,n] of Object.entries(JSON.parse(localStorage.getItem(key)||'{}')))
+      all[date]=(all[date]||0)+n;
+  }
   const today = dayKey(now);
   all[today] = (all[today] || 0) + pending;
   const monday = new Date(now); monday.setHours(0, 0, 0, 0);

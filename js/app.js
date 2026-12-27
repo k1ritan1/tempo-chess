@@ -1,3 +1,5 @@
+import {personal} from './personal.js';
+import {profile as localStorage} from './profile.js';
 import {english,t,lang,resumeOnSwitch} from './language.js';
 import {selector} from './selector.js';
 import {explorer} from './explorer.js';
@@ -50,6 +52,12 @@ localStorage.setItem('tempo:last',courseId);
 selector($('#course-title'),()=>courseId,id=>location.assign('train.html?course='+encodeURIComponent(id)));
 const live=explorer($('#live-controls'),$('#rates'));
 const tools=$('#tools-panel');
+for(const item of [$('#stats-head'),$('#personal')]){
+  item.textContent=t('Моя статистика','My statistics');
+  item.onclick=personal;
+}
+$('#account-head').onclick=()=>$('#cloud').click();
+$('#account-head').textContent=t('Войти','Sign in');
 $('#nav-title').textContent=t('Меню','Menu');
 $('#nav-practice').textContent=t('Тренировка','Training');
 $('#nav-course').textContent=t('Курсы и разбор','Courses and analysis');
@@ -76,9 +84,15 @@ $('#tools').onclick=()=>{
   tools.showModal();
 };
 tools.addEventListener('click',e=>{if(e.target.closest('button:not(#invite),a'))tools.close()},true);
-$('#quick').href='quick.html?course='+encodeURIComponent(courseId);
-$('#review').href=$('#quick').href+'&mode=review';
-$('#review').hidden=$('#quick').hidden=course.section==='personal';
+function reviewNext(){
+  const entry=deck.pending(plan.ids)[0];
+  if(!entry)return $('#progress').click();
+  stopTimer();
+  S.mode='practice';
+  startLine(entry[1].index,{startPly:entry[1].ply,positionOnly:true});
+}
+$('#review').onclick=reviewNext;
+$('#review').hidden=course.section==='personal';
 story(course);
 $('#games').onclick=()=>leaks(course,deck,path=>{
   stopTimer();
@@ -93,7 +107,7 @@ course.tiers = course.tiers.map((tier, i, tiers) => ({
 let settings = getSettings();
 let prog = getProgress(courseId);
 applyTheme(settings);
-document.title = `${course.title} | OpenReps`;
+document.title = `${course.title} · Темп`;
 $('#course-title').textContent = course.title;
 
 let OUR = course.color === 'white' ? 'w' : 'b';   // changes per line in position-start courses
@@ -386,7 +400,7 @@ function openLinePopover(anchor) {
         const l=lines[i];
         const pgn = toPgn(l.moves);
         if (q && (/^\d+$/.test(q) ? !String(i + 1).startsWith(q) : !`${l.name} ${pgn}`.toLowerCase().includes(q))) return '';
-        return `<button class="line-row ${i === S.lineIdx ? 'cur' : ''} ${tier.has(i) ? '' : 'outside'}" data-i="${i}" title="${plan.popular ? (plan.scores[i][0] || 0) + ' партий · ' : ''}${esc(pgn)}">
+        return `<button class="line-row ${i === S.lineIdx ? 'cur' : ''} ${tier.has(i) ? '' : 'outside'}" data-i="${i}" title="${plan.popular ? plan.scores[i].label + ' · ' : ''}${esc(pgn)}">
           <span class="n">${i + 1}</span>
           <span class="t"><b>${esc(l.name || pgn)}</b><span class="${showPgns ? 'full' : ''}">${esc(pgn)}</span></span>${lineDots(i)}</button>`;
       }).join('') || '<p style="color:var(--muted);padding:10px">Нет совпадений</p>';
@@ -1117,7 +1131,7 @@ function openSettings() {
     box.querySelector('#go-help').onclick = () => { close(); openHelp(); };
     box.querySelector('#go-depth').onclick = () => { close(); openDepthSheet(false); };
     box.querySelector('#share-pos').onclick = () => {
-      const url = new URL(location.href);
+      const url = new URL("train.html",location.href);
       url.search = new URLSearchParams({ course: courseId, line: S.lineIdx + 1, ply: S.view ?? S.ply }).toString();
       if (navigator.share && isPhone()) navigator.share({ title: course.title, url: url.href }).catch(() => {});
       else navigator.clipboard?.writeText(url.href).then(() => toast('Link copied'), () => prompt('Copy this link', url.href));
@@ -1206,6 +1220,9 @@ if(resume?.courseId===courseId && lines[resume.index]?.moves.length>resume.ply){
 } else if (Number.isInteger(shareLine) && shareLine >= 1 && shareLine <= lines.length) {
   const ply = Math.max(0, Math.min(Math.floor(+params.get('ply')) || 0, lines[shareLine - 1].moves.length - 1));
   startLine(shareLine - 1, { startPly: ply });
+} else if (params.get('mode')==='review'){
+  if(!deck.pending(plan.ids).length)startLearn();
+  reviewNext();
 } else if (params.get('mode') && MODES.some(m => m.id === params.get('mode') && !modeState(m).locked)) {
   switchMode(params.get('mode'));
 } else {

@@ -1,3 +1,4 @@
+import {profile as localStorage} from './profile.js';
 import {persist} from './backup.js';
 // Tactics trainer: learn a motif (blocked), mixed spaced practice (interleaved + retrieval),
 // Woodpecker cycles (repeat one set faster), and "Spot the pattern" recognition drills.

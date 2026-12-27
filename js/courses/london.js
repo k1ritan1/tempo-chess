@@ -6,8 +6,32 @@ const lines = [
   'd4 d5 Bf4 Bf5 e3 e6 c4',
   'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2',
   'd4 Nf6 Bf4 e6 e3 b6 Nf3 Bb7 Bd3',
+  'd4 d5 Bf4 Nf6 e3 e6 Nf3 c5 Be2 Qb6 c4 Qxb2 Nbd2',
+  'd4 d5 Bf4 Nf6 e3 Bf5 c4 c5 Nc3 Nc6 Nf3',
+  'd4 d5 Bf4 e6 e3 Nf6 Nf3 Bd6 Bxd6',
+  'd4 d5 Bf4 Nf6 e3 c5 c3 Qb6 Qc2 g6 a4 Bf5 a5',
+  'd4 d5 Bf4 c5 e3 Nc6 c3 Nf6 Be2 Qb6 Na3 c4 Qc1',
+  'd4 d5 Bf4 c5 e3 e6 Nf3 Nf6 Bb5+ Bd7 a4',
+  'd4 d5 Bf4 Bf5 e3 Nf6 c4 e6 Qb3 dxc4 Bxc4',
+  'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 d5 c3 c5 Be2 Nc6 Nbd2',
+  'd4 Nf6 Bf4 g6 e3 c5 Nf3 Bg7 Nbd2 O-O dxc5',
+  'd4 Nf6 Bf4 d5 e3 e6 Nf3 c5 Be2',
+  'd4 Nf6 Bf4 e6 e3 b6 Nf3 d5 Bb5+ c6 Bd3 Bd6 O-O',
+  'd4 Nf6 Bf4 e6 e3 c5 c4 d5 Nf3 cxd4 exd4',
+  'd4 d5 Bf4 Nf6 e3 e6 Nf3 Be7 c4 c5 dxc5 O-O Be2',
+  'd4 d5 Bf4 Nf6 e3 Bg4 Qd3 Bd7 Nf3 Nh5 Be5',
+  'd4 d5 Bf4 Bg4 c3 Nf6 Qb3 Bc8 e3',
+  'd4 d5 Bf4 Nf6 e3 c5 c3 g6 dxc5 Bg7 Nf3 Ne4 Bb5+',
+  'd4 d5 Bf4 c5 e3 Nc6 c3 g6 Nf3 Bg7 dxc5 e5 Bg3',
+  'd4 d5 Bf4 c5 e3 cxd4 exd4 Nc6 Nf3 Nf6 c3',
+  'd4 d5 Bf4 Bf5 e3 Nc6 c4 e6 Nc3 Bb4 cxd5',
+  'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 c5 Nbd2 O-O Be2 d5 dxc5',
+  'd4 Nf6 Bf4 g6 e3 d6 c3 Bg7 Nf3 Nbd7 h3',
+  'd4 Nf6 Bf4 c5 dxc5 Na6 Qd4 e6 Bd6',
+  'd4 Nf6 Bf4 e6 e3 b6 Nf3 h6 h3 Bb7 Bd3 Be7 O-O',
+  'd4 Nf6 Bf4 e6 e3 d5 Nf3 c5 c4 cxd4 exd4',
 ].map(path=>({moves:path.split(' ')}));
 export default {
   id:'london', color:'white', lines,
-  tiers:[{name:t('Основы','Basics'),count:3},{name:t('Весь курс','Full course'),count:lines.length}]
+  tiers:[{name:t('Основы','Basics'),count:3},{name:t('Продолжения','Continuations'),count:15},{name:t('Весь курс','Full course'),count:lines.length}]
 };

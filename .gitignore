@@ -1,0 +1,13 @@
+node_modules/
+tools/.explorer-cache.json
+.DS_Store
+.env*
+*.sqlite*
+*.db
+*.log
+tactics/own.json
+tools/my-openings.json
+data/
+supabase.local.json
+js/courses/my-*.js
+js/notes/my-*.js

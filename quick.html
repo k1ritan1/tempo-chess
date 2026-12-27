@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Темп · Дебюты</title>
+  <link rel="stylesheet" href="vendor/chessground.base.css" />
+  <link rel="stylesheet" href="css/tempo.css" />
+  <link rel="stylesheet" href="css/plan.css" />
+  <script type="module" src="js/language.js"></script><header>
+    <b>Темп</b>
+    <nav>
+      <a href="library.html">Библиотека</a
+      ><a href="#games" id="games">Мои партии</a>
+      <details id="more">
+        <summary>Ещё</summary>
+        <div>
+          <a href="tactics.html">Тактика</a><a href="blindfold.html">Вслепую</a
+          ><a href="library.html#import">Импорт PGN</a>
+          <button id="keys">Горячие клавиши</button
+          ><a id="tree"></a><button id="progress"></button>
+          <a id="full">Полный курс</a>
+        </div>
+      </details>
+    </nav>
+    <button id="cloud">Войти</button>
+  </header>
+  <main>
+    <section>
+      <div id="board"></div>
+      <div id="rates" class="frequencies" hidden></div><div class="history">
+        <button
+          id="back"
+          aria-label="Предыдущий ход"
+          title="Предыдущий ход (←)"
+        >
+          ‹
+        </button>
+        <div id="moves"></div>
+        <button
+          id="forward"
+          aria-label="Следующий ход"
+          title="Следующий ход (→)"
+        >
+          ›
+        </button>
+      </div>
+    </section>
+    <aside>
+      <button id="course" aria-haspopup="dialog">
+        <span></span
+        ><svg
+          width="20"
+          height="20"
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+        >
+          <path d="m5 8 5 5 5-5" />
+        </svg>
+      </button>
+      <dialog id="openings" aria-label="Выбор дебюта">
+        <div class="row">
+          <b>Дебюты</b><button id="dismiss" aria-label="Закрыть">×</button>
+        </div>
+        <input
+          type="search"
+          id="filter"
+          placeholder="Найти дебют"
+          aria-label="Найти дебют"
+        />
+        <div class="row" id="side">
+          <button value="">Все</button><button value="white">За белых</button
+          ><button value="black">За чёрных</button>
+        </div>
+        <div id="choices"></div>
+      </dialog>
+      <div id="modes">
+        <button data-mode="learn">Со стрелками</button>
+        <button data-mode="loop">По памяти</button>
+        <button data-mode="weak">Нет ошибок</button>
+      </div>
+      <div class="row">
+        <button id="prev" aria-label="Предыдущий вариант">‹</button>
+        <button id="line" aria-haspopup="dialog"></button>
+        <button id="next" aria-label="Следующий вариант">›</button>
+      </div>
+      <dialog id="picker">
+        <div class="row">
+          <b>Выбор варианта</b
+          ><button id="close" aria-label="Закрыть">×</button>
+        </div>
+        <input
+          id="search"
+          type="search"
+          placeholder="Номер или ходы, например Ng5"
+          aria-label="Поиск варианта"
+        />
+        <div id="grid"></div>
+        <div id="preview"></div>
+      </dialog>
+      <div id="track"><div id="bar"></div></div>
+      <button id="return" hidden>К текущему ходу →</button>
+      <div id="live">
+        <article aria-live="polite">
+          <small id="turn"></small>
+          <h2 id="title"></h2>
+          <div id="detail"></div>
+        </article>
+        <div class="row">
+          <button id="advance"></button><button id="hint">Показать ход</button
+          ><button id="restart">Заново</button>
+        </div>
+      </div>
+      <div class="live-controls" id="live-controls"></div><div class="extras">
+        <button id="plan"></button><a href="#story" id="story">План игры</a
+        ><button id="study">Разбор</button>
+      </div>
+      <span id="score"></span>
+    </aside>
+  </main>
+  <script type="module" src="js/tempo.js"></script>
+  <script defer src="vendor/supabase.js"></script>
+  <script type="module" src="js/cloud.js"></script>
+</html>

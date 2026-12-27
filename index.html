@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Темп · Тренировка</title>
+<script>
+  const target = new URL('train.html',location.href);
+  target.search=location.search;
+  if(!target.searchParams.has('course')){
+    const last=localStorage.getItem('tempo:last');
+    if(last)target.searchParams.set('course',last);
+  }
+  target.hash=location.hash;
+  location.replace(target);
+</script>
+<a href="train.html">Открыть тренировку</a>
+</html>

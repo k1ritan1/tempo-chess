@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Темп</title>
+<link rel="stylesheet" href="vendor/chessground.base.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/tree.css">
+<body>
+<header><a id="back" href="library.html">←</a><strong></strong><button id="export">↓ PGN</button></header>
+<main>
+<section><div id="board"></div>
+<nav><button id="prev">←</button><div id="path"></div><button id="next">→</button></nav></section>
+<aside>
+<label id="scope" hidden><input type="checkbox" id="plan-only"> <span></span></label>
+<h1></h1>
+<div id="branches"></div>
+<p role="status"></p>
+<button id="save" hidden></button>
+<a id="train" hidden></a>
+</aside>
+</main>
+<script type="module" src="js/tree.js"></script>
+<script defer src="vendor/supabase.js"></script>
+<script type="module" src="js/cloud.js"></script>
+</body></html>

@@ -6,7 +6,7 @@ main{display:grid;grid-template-columns:minmax(0,min(61%,100dvh - 156px)) minmax
 section,aside{min-width:0}
 #board{width:100%;aspect-ratio:1;border-radius:12px;overflow:hidden}
 button,a{background:var(--panel-2);border-radius:10px;text-decoration:none;padding:10px 14px;font-weight:700;white-space:nowrap}
-button:hover:not(:disabled),a:hover,#path [aria-current=true]{background:var(--panel-3);color:#ccaafa}
+button:hover:not(:disabled),a:hover,#path [aria-current=true]{background:var(--panel-3);color:var(--mint)}
 button:disabled{opacity:.35;cursor:default}
 nav{margin-top:10px}
 #path button{padding:8px;background:none}
@@ -21,14 +21,14 @@ p{color:var(--muted);margin:12px 0}
 #train:not([hidden]){display:block}
 @media(max-width:740px){body{max-width:540px;padding:0 10px 24px}main{display:block}aside{margin-top:14px}header{height:54px}#branches{max-height:32dvh}button,a{padding:9px 12px}}
 #scope:not([hidden]){display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
-#plan-only{width:18px;height:18px;accent-color:#ccaafa}
+#plan-only{width:18px;height:18px;accent-color:var(--mint)}
 .view-tabs,.tree-tools:not([hidden]) {display:flex;gap:4px;margin-bottom:12px}
 .view-tabs {padding:4px;background:var(--panel);border-radius:12px}
 .view-tabs button,.tree-tools button {font-size:13px;padding:8px 5px;min-height:40px;flex:1;border-radius:8px;background:transparent}
 .view-tabs [aria-pressed=true],.tree-tools button {background:var(--panel-3)}
 .tree-scroll {position:relative;overflow:auto;overscroll-behavior:contain;max-height:46dvh;background:var(--panel);border-radius:12px;scrollbar-width:thin}
 .diagram {position:relative}
-.diagram svg {position:absolute;inset:0;stroke:oklch(72% .1 294 / .59);fill:none}
+.diagram svg {position:absolute;inset:0;stroke:oklch(74% .095 166 / .53);fill:none}
 .diagram button {position:absolute;min-width:72px;background:oklch(31% .052 276);font-size:14px;padding:10px}
 #views [aria-current] {background:oklch(39% .08 161);color:oklch(94% .07 155);outline:2px solid oklch(76% .12 157)}
 #views small:not([hidden]) {display:block;margin:8px 0;font-size:13px;line-height:1.4}
@@ -37,3 +37,8 @@ p{color:var(--muted);margin:12px 0}
 .outline button+button {flex:1}
 @media(min-width:900px){body:has(.diagram,.outline){max-width:1440px}main:has(.diagram,.outline){grid-template-columns:minmax(0,46%) minmax(0,1fr)}}
 @media(max-width:740px){.tree-scroll{max-height:34dvh}}
+
+.tree-tools button {flex:0 0 42px}
+.tree-tools button:nth-child(n+3){flex:1}
+.view-tabs [aria-pressed=true]{color:var(--mint)}
+.diagram button {font-size:13px}

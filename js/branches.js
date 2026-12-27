@@ -31,7 +31,7 @@ export function branchViews(course,plan,select){
   const list=document.querySelector('#branches');
   const heading=document.querySelector('h1');
   host.append(tabs,tools,canvas,caption);
-  let mode=0,zoom=1,position=[],filtered=false;
+  let mode=0,zoom=1,position=[],filtered=false,all=false;
   const roots=[build(course,course.lines.map((_,i)=>i)),build(course,plan.ids)];
   const folded=new Set();
   const labels=[t('Ходы','Moves'),t('Граф','Graph'),t('Частоты','Shares'),t('Список','Outline')];
@@ -49,12 +49,17 @@ export function branchViews(course,plan,select){
     caption.textContent=mode===2?t('Толщина и доля показывают, сколько вариантов родительской ветки идёт этим ходом.','Width and share count course lines taking this move from its parent.'):
       mode===3?t('Стрелка сворачивает ветку. Ход открывает позицию.','Use arrows to collapse branches. Select a move to open its position.'):
       t('Прокручивайте дерево и выбирайте ход.','Scroll the tree and select a move.');
+    let focus=active||root;
+    if(!all&&mode!==3){
+      while(focus.children.size===1)focus=focus.children.values().next().value;
+    }
+    const depthLimit=all||mode===3?Infinity:focus.path.length+(mode===2?1:2);
     const nodes=[];
     let leaves=0;
     function layout(node){
       nodes.push(node);
       const kids=[...node.children.values()];
-      if(!kids.length||mode===3&&folded.has(node))node.row=leaves++;
+      if(!kids.length||node.path.length>=depthLimit||mode===3&&folded.has(node))node.row=leaves++;
       else{
         kids.forEach(layout);
         node.row=(kids[0].row+kids.at(-1).row)/2;
@@ -66,7 +71,7 @@ export function branchViews(course,plan,select){
     stage.className=mode===3?'outline':'diagram';
     canvas.append(stage);
     const dx=mode===2?148:108;
-    const dy=54;
+    const dy=mode===2&&!all?44:54;
     if(mode!==3){
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       const w=(Math.max(...nodes.map(n=>n.path.length))+1)*dx,h=leaves*dy;
@@ -109,12 +114,18 @@ export function branchViews(course,plan,select){
         b.style.top=(n.row+.5)*dy*zoom+'px';
         b.style.transform='translate(-50%,-50%) scale('+zoom+')';
       }
-      if(n===active){b.setAttribute('aria-current','true');target=b}
+      if(n===active)b.setAttribute('aria-current','true');
+      if(n===focus)target=b;
     }
-    if(target)canvas.scrollTo(target.offsetLeft-canvas.clientWidth*.4,target.offsetTop-canvas.clientHeight/2);
+    if(target)canvas.scrollTo(target.offsetLeft-Math.min(canvas.clientWidth*.32,dx*.66),target.offsetTop-canvas.clientHeight/2);
   }
   control(tools,'−',()=>{zoom=Math.max(.7,zoom-.15);draw()}).ariaLabel=t('Уменьшить','Zoom out');
   control(tools,'+',()=>{zoom=Math.min(1.9,zoom+.15);draw()}).ariaLabel=t('Увеличить','Zoom in');
   control(tools,t('К позиции','Center'),()=>{zoom=1;draw()});
+  const toggle=control(tools,t('Всё дерево','Full tree'),()=>{
+    all=!all;
+    toggle.textContent=all?t('Развилка','Fork'):t('Всё дерево','Full tree');
+    draw();
+  });
   return (path,limited)=>{position=path;filtered=limited;draw()};
 }

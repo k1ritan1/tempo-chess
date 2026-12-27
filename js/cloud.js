@@ -246,6 +246,7 @@ function panel() {
   };
 }
 if(button)button.onclick=panel;
+setInterval(()=>{if(account&&!document.hidden&&!active)sync()},60000);
 client.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'&&owner)switchPlayer(null);
   if(event==='SIGNED_IN'&&account&&session.user.id!==account)location.reload();

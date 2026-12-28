@@ -10,7 +10,7 @@
 <script type="module" src="js/language.js"></script>
 <link rel="stylesheet" href="css/system.css">
 </head>
-<body>
+<body class="catalog">
   <header class="site-head">
     <a class="brand" href="./"><span class="logo"></span>Темп</a>
     <span style="flex:1"></span>
@@ -19,22 +19,18 @@
     <a class="pill-btn blue" href="#import">Import a course</a>
   </header>
   <main class="home">
-    <section class="hero">
-      <h1>Chess openings,<br>learned move by move</h1>
-      <p>Free courses with a coach note on every move. Learn, practice, drill and play — no account needed.</p>
-    </section>
-
-    <section class="time-card" id="time-card">
-      <div class="time-card-h"><b>Your study time</b><span class="time-state" id="time-state"><span class="dot"></span>Tracking</span></div>
-      <div id="time-box"></div>
-    </section>
-
+    <section class="hero"><h1 id="catalog-title">All courses</h1><a id="resume-course" hidden></a></section>
     <div class="search-row">
       <label class="search">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9b9ba4" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input type="text" id="q" placeholder="Search openings..." autocomplete="off">
       </label>
     </div>
+
+    <details class="time-card" id="time-card">
+      <summary class="time-card-h"><b>Your study time</b><span class="time-state" id="time-state"><span class="dot"></span>Tracking</span></summary>
+      <div id="time-box"></div>
+    </details>
 
     <a class="bf-promo" href="tactics.html">
       <span class="bf-promo-ic"></span>
@@ -47,13 +43,13 @@
       <span class="bf-promo-go">Play →</span>
     </a>
 
+    <div class="sec-h"><h2>Masters</h2><span>Full repertoires</span></div>
+    <div class="courses" id="masters"></div>
+
     <section id="personal-sec">
       <div class="sec-h"><h2>Sample lessons</h2><span>From example rapid games</span></div>
       <div class="courses" id="personal"></div>
     </section>
-
-    <div class="sec-h"><h2>Masters</h2><span>Full repertoires</span></div>
-    <div class="courses" id="masters"></div>
 
     <div class="sec-h"><h2>Your courses</h2><span>Saved in this browser</span></div>
     <div class="courses" id="custom"></div>

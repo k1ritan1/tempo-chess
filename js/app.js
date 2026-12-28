@@ -325,7 +325,7 @@ function lockHtml(m, disc) {
   const left = m.need - disc;
   const dots = Array.from({ length: m.need }, (_, i) => `<i class="${i < disc ? 'on' : ''}"></i>`).join('');
   const lockSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-  return `<span class="mv"><span class="lock">${lockSvg}<span class="dots">${dots}</span></span><small>${m.need === 1 ? `ещё 1` : `${disc}/${m.need}`}</small></span>`;
+  return `<span class="mv"><span class="lock">${lockSvg}<span class="dots">${dots}</span></span><small>${t('Изучите ещё','Learn')} ${left}${t(left===1?' вариант':' варианта',left===1?' more line':' more lines')}</small></span>`;
 }
 function modeCards(inPopover) {
   return MODES.map((m, i) => {
@@ -354,7 +354,11 @@ function renderModes() {
   const m = MODES.find(x => x.id === S.mode);
 
   $('#mode-name').textContent = m.label;
-  $('#line-num').textContent = `#${S.lineIdx + 1}`;
+  const line=lines[S.lineIdx];
+  const start=Math.min(commonPrefix,Math.max(0,line.moves.length-3));
+  const variation=line.name||toPgn(line.moves.slice(start,start+3),start);
+  $('#line-num').textContent='#'+(S.lineIdx+1)+' · '+variation;
+  $('#line-pick').title=variation;
   const list = $('#mode-list');
   list.innerHTML = modeCards(false);
   bindModeCards(list);
@@ -364,6 +368,7 @@ function renderModes() {
 function openPopover(anchor, html, onMount, align = 'left') {
   closePopover();
   const root = $('#popover-root');
+  root.trigger=anchor;
   root.innerHTML = `<div class="pop-back"></div><div class="popover">${html}</div>`;
   const pop = root.querySelector('.popover');
   const r = anchor.getBoundingClientRect();
@@ -375,8 +380,14 @@ function openPopover(anchor, html, onMount, align = 'left') {
   else { pop.style.top = (r.bottom + 6) + 'px'; pop.style.maxHeight = (innerHeight - r.bottom - 24) + 'px'; }
   root.querySelector('.pop-back').onclick = closePopover;
   onMount?.(pop);
+  pop.querySelector('button,input')?.focus({preventScroll:true});
 }
-function closePopover() { $('#popover-root').innerHTML = ''; }
+function closePopover() {
+  const root=$('#popover-root');
+  root.replaceChildren();
+  root.trigger?.focus({preventScroll:true});
+  root.trigger=null;
+}
 
 function openModePopover(anchor) {
   openPopover(anchor, `<div class="mode-list">${modeCards(true)}</div>`, pop => bindModeCards(pop, closePopover), anchor.id === 'btn-mode' ? 'right' : 'left');
@@ -1016,10 +1027,13 @@ const CHEV = '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill=
 function openSheet(title, html, onMount, opts = {}) {
   closePopover();
   const root = $('#modal-root');
-  root.innerHTML = `<div class="sheet-back"><div class="sheet" role="dialog" aria-label="${esc(title || 'Dialog')}"><div class="grab"></div>
+  root.innerHTML = `<dialog class="sheet-back" aria-label="${esc(title || 'Dialog')}"><div class="sheet"><div class="grab"></div>
     ${title !== null ? `<header><h3>${esc(title)}</h3>${opts.headExtra || ''}<button class="x" aria-label="Close">${X_SVG}</button></header>` : ''}
-    <div class="content">${html}</div></div></div>`;
-  const close = () => { root.innerHTML = ''; opts.onClose?.(); };
+    <div class="content">${html}</div></div></dialog>`;
+  const dialog=root.querySelector('dialog');
+  const close=()=>{dialog.close();dialog.remove();opts.onClose?.()};
+  dialog.oncancel=e=>{e.preventDefault();if(!opts.modal)close()};
+  dialog.showModal();
   root.querySelector('.x')?.addEventListener('click', close);
   root.querySelector('.sheet-back').onclick = e => { if (e.target.classList.contains('sheet-back') && !opts.modal) close(); };
   // swipe down to close
@@ -1203,6 +1217,11 @@ $('#line-pick').onclick = e => { buzz('tap'); openLinePopover(e.currentTarget); 
 
 // ---------------------------------------------------------------- boot
 renderModes();
+for(const [id,label] of [['btn-prev',t('Предыдущий ход','Previous move')],['btn-next',t('Следующий ход','Next move')]]){
+  const control=document.getElementById(id);
+  control.title=label;
+  control.setAttribute('aria-label',label);
+}
 const shareLine = +params.get('line');
 const resume=resumeOnSwitch(()=>{
   if(S.done || !['learn','practice','drill'].includes(S.mode))return null;

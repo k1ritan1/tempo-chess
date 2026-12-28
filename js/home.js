@@ -11,6 +11,14 @@ import { startTimer, onTimerTick, statsHtml, refreshStats } from './timer.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+$('#catalog-title').textContent=t('Все курсы','All courses');
+const lastCourse=listCourses().find(c=>c.id===localStorage.getItem('tempo:last'));
+if(lastCourse){
+ const resume=$('#resume-course');
+ resume.hidden=false;
+ resume.href='train.html?course='+encodeURIComponent(lastCourse.id);
+ resume.textContent=t('Продолжить','Resume')+' · '+(english?lastCourse.title:names[lastCourse.id]||lastCourse.title)+' →';
+}
 const settings = getSettings();
 const [light, dark] = BOARDS[settings.board] || BOARDS.default;
 
@@ -84,7 +92,7 @@ async function card(c0) {
 
 async function render() {
   const all = listCourses();
-  for (const [sec, box] of [['personal', $('#personal')], ['masters', $('#masters')], ['custom', $('#custom')]]) {
+  for (const [sec, box] of [['masters', $('#masters')], ['personal', $('#personal')], ['custom', $('#custom')]]) {
     if (!box) continue;
     box.innerHTML = '';
     const list = all.filter(c => c.section === sec);
@@ -95,6 +103,7 @@ async function render() {
       return null;
     })));
     box.append(...cards.filter(Boolean));
+    $('#q').oninput?.();
     if (sec === 'personal') box.closest('section')?.classList.toggle('hidden', !box.children.length);
   }
 }

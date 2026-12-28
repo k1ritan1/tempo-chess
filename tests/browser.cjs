@@ -227,6 +227,7 @@ require('./server.cjs')(async(baseURL)=>{
  await require("./cloud.cjs")(browser,baseURL);
  await require("./google.cjs")(browser,baseURL);
  await require("./review.cjs")(browser,baseURL);
+ await require("./usability.cjs")(browser,baseURL);
  console.log("OK");
  }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

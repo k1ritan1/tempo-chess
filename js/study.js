@@ -1,3 +1,4 @@
+import {t} from './language.js';
 import {bindTablebase} from './tablebase.js';
 import { Chess } from "../vendor/chess.js";
 import { Chessground } from "../vendor/chessground.min.js";
@@ -53,19 +54,19 @@ export function study(fen, color) {
     });
     find("#status").textContent = done
       ? game.isCheckmate()
-        ? "Мат"
-        : "Ничья"
+        ? t('Мат','Checkmate')
+        : t('Ничья','Draw')
       : thinking
-        ? "Stockfish думает…"
+        ? t('Stockfish думает…','Stockfish is thinking…')
         : (last ? last.san + " · " : "") +
-          (side === "white" ? "Ход белых" : "Ход чёрных");
+          (side === "white" ? t('Ход белых','White to move') : t('Ход чёрных','Black to move'));
     tablebase(done ? null : game.fen());
     live.show(game.fen(), last);
     find("#undo").disabled = thinking || !last;
     find("#engine").disabled = thinking || done;
     find("#engine").textContent = engine
-      ? "Свободный разбор"
-      : "Доиграть со Stockfish";
+      ? t('Свободный разбор','Free analysis')
+      : t('Доиграть со Stockfish','Play against Stockfish');
     if (thinking) reply();
   }
   async function reply() {
@@ -83,7 +84,7 @@ export function study(fen, color) {
       engine = false;
       update();
       find("#status").textContent =
-        "Движок недоступен. Можно двигать обе стороны.";
+        t('Движок недоступен. Можно двигать обе стороны.','Engine unavailable. You can move both sides.');
     } finally {
       busy = false;
     }

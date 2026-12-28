@@ -1,10 +1,11 @@
+import {t} from './language.js';
 import {profile as localStorage} from './profile.js';
 import {persist} from './backup.js';
 // Blindfold chess by voice: the bot speaks its moves, you speak yours.
 import { Chessground } from '../vendor/chessground.min.js';
 import { Chess } from '../vendor/chess.js';
 import { parseMove, parseCommand, moveToSpeech, PIECE_NAMES } from './speech-parse.js';
-import { LEVELS, botMove, quickEval } from './bot.js';
+import { LEVELS, botMove, quickEval, resetBot } from './bot.js';
 import { getSettings } from './store.js';
 import { applyTheme } from './theme.js';
 import { haptic } from './fx.js';
@@ -26,6 +27,10 @@ if (!opts.ai && /vercel\.app$/.test(location.hostname)) opts.ai = '/api/blindfol
 
 // ---------------------------------------------------------------- setup screen
 $('#levels').innerHTML = LEVELS.map((l, i) => `<button class="bf-level ${i === opts.level ? 'on' : ''}" data-i="${i}"><b>${l.name}</b><small>${l.elo}</small></button>`).join('');
+$('#levels').ariaBusy='false';
+$('#start').disabled=false;
+$('#advanced-label').textContent=t('Голос и другие настройки','Voice & advanced settings');
+$('#retry-bot').textContent=t('Повторить ход бота','Retry bot move');
 $('#levels').onclick = e => {
   const b = e.target.closest('.bf-level'); if (!b) return;
   opts.level = +b.dataset.i; saveOpts();
@@ -81,7 +86,7 @@ function saveGame() { store({ game: { pgn: chess.pgn(), me, level: opts.level, o
 
 function ui() {
   $('#bf-opp').textContent = `${LEVELS[opts.level].name} bot · ${LEVELS[opts.level].elo}`;
-  $('#bf-turn').textContent = over ? 'Game over' : thinking ? 'Bot is thinking…' : chess.turn() === me ? 'Your move' : 'Bot to move';
+  $('#bf-turn').textContent = over ? t('Игра окончена','Game over') : thinking ? t('Бот думает…','Bot is thinking…') : chess.turn() === me ? t('Ваш ход','Your move') : t('Ход бота','Bot to move');
   $('#bf-turn').classList.toggle('mine', !over && !thinking && chess.turn() === me);
   $('#pgn').textContent = chess.pgn() ? chess.pgn().replace(/\[.*?\]\s*/g, '') : '';
   syncBoard();
@@ -167,7 +172,7 @@ mic.addEventListener('contextmenu', e => e.preventDefault());
 // desktop: hold the space bar to talk
 let spaceDown = false;
 document.addEventListener('keydown', e => {
-  if (e.code !== 'Space' || e.repeat || e.target.closest('input, textarea, select') || $('#game').classList.contains('hidden')) return;
+  if (e.code !== 'Space' || e.repeat || e.target.closest('input, textarea, select, dialog, button:not(#mic)') || $('#game').classList.contains('hidden')) return;
   e.preventDefault(); spaceDown = true; pressStart = Date.now(); tapMode = false; startListening();
 });
 document.addEventListener('keyup', e => { if (e.code === 'Space' && spaceDown) { spaceDown = false; e.preventDefault(); stopListening(); } });
@@ -175,8 +180,9 @@ document.addEventListener('keyup', e => { if (e.code === 'Space' && spaceDown) {
 // ---------------------------------------------------------------- understanding the player
 async function handleHeard(alts) {
   if (!alts.length) return;
-  $('#bf-you').textContent = alts[0];
   for (const a of alts) { const c = parseCommand(a); if (c) return runCommand(c); }
+  if(thinking)return;
+  $('#bf-you').textContent = alts[0];
   if (over) return speak('The game is over. Say new game to play again.');
   if (chess.turn() !== me) return speak("It's my move — one moment.");
 
@@ -244,12 +250,13 @@ async function runCommand(c) {
       return speak('Say a move like e4, knight f3, bishop takes c6, or castles. You can also say: repeat, where are my pieces, where is your queen, what is on e5, where can my knight go, read the moves, who is winning, take back, peek, resign, or new game.');
     case 'undo': {
       if (chess.history().length < 1) return speak('Nothing to take back.');
+      cancelBot();
       if (chess.turn() === me && chess.history().length >= 2) { chess.undo(); chess.undo(); }
       else if (chess.turn() !== me) chess.undo();
       over = false; lastBot = null; saveGame(); ui();
       return speak(`Took back. ${chess.turn() === me ? 'Your move.' : ''}`, () => { if (chess.turn() !== me) botTurn(); });
     }
-    case 'resign': over = true; saveGame(); ui(); return speak('You resigned. Good game! Say new game to play again.');
+    case 'resign': cancelBot(); over = true; saveGame(); ui(); return speak('You resigned. Good game! Say new game to play again.');
     case 'new': if (rec && listening) { try { rec.abort(); } catch {} } speechSynthesis?.cancel(); return showSetup();
     case 'show': return peek(true);
     case 'hide': return peek(false);
@@ -262,6 +269,7 @@ async function runCommand(c) {
       return speak((start ? 'The last moves: ' : '') + parts.join('. ') + '.');
     }
     case 'eval': {
+      if(thinking)return;
       msg('Checking the position…');
       const e = await quickEval(chess.fen());
       if (!e) return speak('I could not evaluate that.');
@@ -294,13 +302,33 @@ async function runCommand(c) {
   }
 }
 
-let peekTimer = null;
-function peek(on) {
-  clearTimeout(peekTimer);
-  $('#board-box').classList.toggle('hidden', !on);
-  if (on) { cg.redrawAll(); peekTimer = setTimeout(() => peek(false), 8000); msg('Board shown for 8 seconds.'); }
+const overlay=$('#board-box');
+let frame;
+$('#hide-board').textContent=t('Скрыть','Hide board');
+$('#hide-board').onclick=()=>overlay.close();
+overlay.onclose=()=>cancelAnimationFrame(frame);
+function peek(on){
+  if(!on)return overlay.close();
+  if(overlay.open)return;
+  overlay.showModal();
+  cg.redrawAll();
+  let remaining=8000,previous=null;
+  function tick(now){
+    if(!overlay.open)return;
+    if(!document.hidden && overlay.offsetHeight){
+      if(previous!==null)remaining-=now-previous;
+      previous=now;
+      if(remaining<=0)return overlay.close();
+      $('#peek-time').textContent=t('Доска · ','Board · ')+Math.ceil(remaining/1000)+t(' с','s');
+    }
+    frame=requestAnimationFrame(tick);
+  }
+  const pause=()=>{previous=null};
+  document.addEventListener('visibilitychange',pause);
+  overlay.addEventListener('close',()=>document.removeEventListener('visibilitychange',pause),{once:true});
+  frame=requestAnimationFrame(tick);
 }
-$('#peek').onclick = () => peek($('#board-box').classList.contains('hidden'));
+$('#peek').onclick=()=>peek(true);
 
 // ---------------------------------------------------------------- moves
 function playUser(m) {
@@ -310,13 +338,47 @@ function playUser(m) {
   if (endCheck(`You played ${say(m)}.`)) return;
   botTurn(`You played ${say(m)}.`);
 }
-async function botTurn(prefix = '') {
-  thinking = true; ui();
-  const t0 = Date.now();
-  const m = await botMove(chess.fen(), opts.level);
-  await new Promise(r => setTimeout(r, Math.max(0, 450 - (Date.now() - t0))));
-  thinking = false;
-  if (!m) return;
+let turn=0,progressTimer;
+function cancelBot(){
+  turn++;
+  clearInterval(progressTimer);
+  if(thinking){resetBot();$('#bf-bot').textContent=lastBot?.san||'—';}
+  thinking=false;
+  $('#retry-bot').hidden=true;
+}
+$('#retry-bot').onclick=()=>botTurn();
+async function botTurn(prefix=''){
+  if(thinking||over||chess.turn()===me)return;
+  const current=++turn;
+  $('#bf-bot').textContent='…';
+  thinking=true;
+  $('#retry-bot').hidden=true;
+  ui();
+  const start=Date.now();
+  let ready=false;
+  function progress(){
+    msg((ready?t('Бот выбирает ход','Bot is thinking'):t('Запуск Stockfish','Starting Stockfish'))+' · '+Math.floor((Date.now()-start)/1000)+t(' с','s'));
+  }
+  progress();
+  progressTimer=setInterval(progress,1000);
+  let timeout,m;
+  try{
+    m=await Promise.race([
+      botMove(chess.fen(),opts.level,()=>{ready=true}),
+      new Promise((_,reject)=>{timeout=setTimeout(reject,15000)})
+    ]);
+    if(!m)throw Error();
+  }catch{
+    if(turn!==current)return;
+    cancelBot();ui();
+    $('#bf-bot').textContent='—';
+    $('#retry-bot').hidden=false;
+    msg(t('Движок не ответил. Позиция сохранена.','Engine unavailable. Your position is saved.'),'bad');
+    return;
+  }finally{clearTimeout(timeout)}
+  if(turn!==current)return;
+  clearInterval(progressTimer);
+  thinking=false;
   chess.move(m.san); lastBot = m;
   $('#bf-bot').textContent = m.san;
   buzz('move'); saveGame(); ui();
@@ -348,6 +410,7 @@ document.querySelectorAll('.bf-quick [data-say]').forEach(b => b.onclick = () =>
 
 // ---------------------------------------------------------------- start / resume
 function showSetup() {
+  cancelBot(); peek(false);
   $('#game').classList.add('hidden'); $('#setup').classList.remove('hidden');
   const g = load().game;
   $('#resume').hidden = !(g && g.pgn && !g.over);
@@ -367,7 +430,7 @@ function startGame(resume) {
   saveGame(); ui(); peek(false);
   $('#bf-bot').textContent = lastBot?.san || '—'; $('#bf-you').textContent = '—';
   const intro = resume ? `Resuming. ${lastBot ? `My last move was ${say(lastBot)}.` : ''}` : `New game against the ${LEVELS[opts.level].name} bot. You play ${me === 'w' ? 'White' : 'Black'}.`;
-  if (chess.turn() !== me && !over) { speak(intro); setTimeout(() => botTurn(), 300); }
+  if (chess.turn() !== me && !over) { speak(intro); botTurn(); }
   else speak(`${intro} ${over ? '' : 'Your move.'}`);
 }
 $('#start').onclick = () => { buzz('tap'); startGame(false); };

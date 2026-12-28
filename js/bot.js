@@ -13,6 +13,10 @@ export const LEVELS = [
 ];
 
 let worker = null, ready = null, waiting = null;
+export function resetBot(){
+  worker?.terminate();
+  worker=ready=waiting=null;
+}
 function ensure() {
   if (worker) return ready;
   worker = new Worker(new URL('../vendor/stockfish-17.1-lite-single.js', import.meta.url));
@@ -31,7 +35,7 @@ function ensure() {
 }
 
 // Returns the bot's move (chess.js verbose move object) for the position.
-export async function botMove(fen, levelIdx) {
+export async function botMove(fen, levelIdx, onReady) {
   const L = LEVELS[levelIdx] || LEVELS[3];
   const ch = new Chess(fen);
   const legal = ch.moves({ verbose: true });
@@ -41,6 +45,7 @@ export async function botMove(fen, levelIdx) {
     return legal[(Math.random() * legal.length) | 0];
   }
   await ensure();
+  onReady?.();
   worker.postMessage('ucinewgame');
   worker.postMessage(`setoption name Skill Level value ${L.skill}`);
   worker.postMessage('position fen ' + fen);

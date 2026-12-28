@@ -138,3 +138,57 @@
 }
 .trap-filter {display:flex;align-items:center;gap:8px;min-height:44px;padding-inline:10px;color:var(--text);cursor:pointer;border-bottom:1px solid rgb(255 255 255 / .12)}
 .trap-filter input {accent-color:var(--mint);width:17px;height:17px}
+.trainer-page #line-pick {min-width:0;max-width:100%;font-weight:550;font-size:14px}
+#line-num {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trainer-page #line-pick svg {flex:none}
+.trainer-page .bubble .prompt:not(:empty) {order:-1;margin:0 0 6px;line-height:1.25}
+.trainer-page .bubble .note {line-height:1.45}
+.trainer-page #rates {flex:none;overflow-x:auto;min-height:36px;scrollbar-width:thin}
+.trainer-page .plan-tools {flex:none;overflow-x:auto}
+.trainer-page .plan-tools>* {flex:none}
+.trainer-page .mcard.locked .mv small {opacity:1;color:var(--muted)}
+@media(min-width:900px){
+ .trainer-page .tr-panel {min-height:0;overflow-y:auto}
+ .trainer-page .coach-row {flex:none}
+ .trainer-page .bubble {max-height:none}
+ .trainer-page .bubble .note {max-height:24dvh;overflow:auto}
+}
+@media(max-width:899px) and (orientation:landscape){
+ body.trainer-page {height:auto;overflow:auto}
+ .trainer-page .tr {height:auto;min-height:100dvh;display:grid;grid-template-columns:46% 54%;align-items:start}
+ .trainer-page .tr-panel {display:flex;height:auto;min-height:0;max-height:none;padding:8px;gap:6px;min-width:0}
+ .trainer-page .tr-board {order:0;position:sticky;top:0}
+ .trainer-page .board-wrap {min-width:0;max-width:100%;max-height:none;width:min(100%,96dvh)}
+ .trainer-page .coach-row {min-height:88px}
+ .trainer-page .bubble {max-height:none}
+ .trainer-page .bubble .note {max-height:34dvh;overflow:auto}
+}
+.trainer-page .tr-head {grid-template-columns:minmax(0,1fr) auto}
+.trainer-page #course-title {grid-area:1/1}
+.trainer-page #mode-pick {grid-area:1/2;justify-self:end}
+.trainer-page #mode-pick::after {content:"⌄";font-size:14px}
+.trainer-page #line-pick {grid-area:2/1;justify-self:start;padding-left:0}
+.trainer-page .time-pill {grid-area:2/2}
+.trainer-page #rates>* {flex-shrink:0}
+.trainer-page .toolbar {flex:none}
+@media(min-width:900px){
+ .trainer-page #mode-list {flex:0 0 auto;overflow:visible;min-height:0}
+ .trainer-page .tr-panel {height:auto;max-height:calc(100dvh - 88px)}
+ .trainer-page .toolbar {position:sticky;bottom:0;background:var(--panel);z-index:1}
+ .trainer-page #mode-list .mcard {padding:5px 8px;min-height:44px}
+ .trainer-page .tr-panel>* {flex-shrink:0}
+}
+@media(min-width:900px) and (max-height:780px){
+ .trainer-page #mode-list {display:none}
+ .trainer-page #btn-mode {display:flex;padding-inline:9px}
+ .trainer-page #btn-mode .desk-only {display:none}
+}
+@media(max-width:899px) and (orientation:landscape){
+ .trainer-page .tr-board .board-wrap {max-width:none;max-height:none;width:min(46vw,94dvh)}
+}
+@media(max-width:899px) and (orientation:portrait) and (max-height:760px){
+ .trainer-page .tr:not(:has(.lesson-result)) .coach-row .bubble {padding-block:7px}
+ .trainer-page .tr:not(:has(.lesson-result)) .bubble .note {max-height:clamp(52px,calc(100dvh - 100vw - 310px - var(--safe-b)),120px);font-size:max(15px,var(--coach-size))}
+ .trainer-page .bubble .note p:last-child {margin-bottom:0}
+ .trainer-page .tr:not(:has(.lesson-result)) .tr-board .board-wrap {max-width:min(100vw,calc(100dvh - 370px - var(--safe-b)));max-height:none;min-width:min(260px,100vw)}
+}

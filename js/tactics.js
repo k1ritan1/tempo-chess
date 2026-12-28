@@ -1,3 +1,4 @@
+import {t} from './language.js';
 import {profile as localStorage} from './profile.js';
 import {persist} from './backup.js';
 // Tactics trainer: learn a motif (blocked), mixed spaced practice (interleaved + retrieval),
@@ -20,7 +21,15 @@ startTimer();
 const buzz = k => { if (settings.haptics) haptic(k); };
 
 // ---------------------------------------------------------------- data + progress
-const DB = await (await fetch(new URL('../tactics/puzzles.json', import.meta.url))).json();
+const DB=await fetch(new URL('../tactics/puzzles.json',import.meta.url)).then(r=>r.json()).catch(error=>{
+  const retry=document.createElement('button');
+  retry.className='btn';
+  retry.textContent=t('Задачи не загрузились. Повторить','Puzzles unavailable. Retry');
+  retry.onclick=()=>location.reload();
+  $('#stats').replaceChildren(retry);
+  $('#stats').ariaBusy='false';
+  throw error;
+});
 const P = DB.puzzles;                       // id -> [fen, moves, rating, themes, why?, alternatives?]
 const THEME_IDS = DB.themes;                // theme -> [ids sorted by rating]
 // optional personalised data
@@ -369,7 +378,7 @@ function openWoodSheet() {
     <div class="tstats"><div class="ttile"><small>Cycle</small><b>${w.cycle}</b></div><div class="ttile"><small>Progress</small><b>${w.idx}/${w.set.length}</b></div><div class="ttile"><small>Target</small><b>${target ? target + ' min' : 'Accuracy'}</b></div></div>
     ${rows ? `<table class="tx-table"><tr><th></th><th>Time</th><th>Accuracy</th></tr>${rows}</table>` : ''}
     <div class="action-row" style="margin-top:14px"><button class="big-btn" id="wood-go">${w.idx ? 'Continue cycle' : 'Start cycle'} ${w.cycle} →</button></div>
-    <p class="small-note"><button class="abtn" id="wood-reset">Build a new set</button></p>`, (box, close) => {
+    <p class="small-note"><button class="abtn" id="wood-reset">${t('Собрать новый набор','Build a new set')}</button><br>${t('После подтверждения текущий набор и история его циклов будут заменены.','After confirmation, this replaces the current set and its cycle history.')}</p>`, (box, close) => {
     box.querySelector('#wood-go').onclick = () => { close(); woodRun(); };
     box.querySelector('#wood-reset').onclick = () => { if (confirm('Start over with a new Woodpecker set?')) { st.wood = null; save(); close(); woodpecker(); } };
   });
@@ -527,8 +536,11 @@ function lesson(t) {
 
 function openSheet(title, html, onMount) {
   const root = $('#modal-root');
-  root.innerHTML = `<div class="sheet-back"><div class="sheet"><div class="grab"></div><header><h3>${esc(title)}</h3><button class="x" aria-label="Close">✕</button></header><div class="content">${html}</div></div></div>`;
-  const close = () => { root.innerHTML = ''; };
+  root.innerHTML = `<dialog class="sheet-back" aria-labelledby="sheet-heading"><div class="sheet"><div class="grab"></div><header><h3 id="sheet-heading">${esc(title)}</h3><button class="x" aria-label="Close">✕</button></header><div class="content">${html}</div></div></dialog>`;
+  const dialog=root.querySelector('dialog');
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.showModal();
+  const close=()=>dialog.close();
   root.querySelector('.x').onclick = close;
   root.querySelector('.sheet-back').onclick = e => { if (e.target.classList.contains('sheet-back')) close(); };
   onMount?.(root.querySelector('.content'), close);
@@ -547,4 +559,6 @@ function why() {
 document.querySelectorAll('.tx-mode').forEach(b => b.onclick = () => { buzz('tap'); ({ mixed, woodpecker, spot, why })[b.dataset.go](); });
 $('#play-back').onclick = () => { if (session && session.results.length && !confirm('Leave this session? Your progress so far is saved.')) return; home(); };
 home();
+$('#stats').ariaBusy='false';
+document.querySelectorAll('.tx-mode').forEach(b=>b.disabled=false);
 window.__txCur = () => cur && { id: cur.id, ply: cur.ply, moves: cur.moves, color: cur.color, done: cur.done, wrong: Object.keys(P[cur.id][6] || {})[0] };  // read-only hook for automated tests

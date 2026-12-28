@@ -282,6 +282,8 @@
   .trainer-page #rates {
     padding-inline: 16px;
   }
+}
+@media (max-width:899px) and (orientation:portrait) {
   .trainer-page:has(#rates:not([hidden])) .board-wrap {
     max-width: calc(100dvh - 266px);
     max-height: calc(100dvh - 266px);
@@ -442,3 +444,17 @@
 }
 .plan-dialog .due-position {display:block;width:100%;margin:8px 0;text-align:left}
 .plan-dialog .due-position:is(:hover,:focus-visible){color:#96eac2;background:#364558}
+
+/* Keep analysis controls alongside the board in a short window. */
+.study .presets select {min-width:0;max-width:43%}
+@media(min-width:680px) and (max-height:720px){
+ .plan-dialog.study[open] {
+   display:grid;grid-template-columns:min(51vw,78dvh) minmax(0,1fr);
+   width:min(94vw,calc(78dvh + 364px));column-gap:16px;align-content:start;
+   grid-auto-rows:max-content;
+ }
+ .study #sandbox {grid-column:1;grid-row:1/10;align-self:start}
+ .study > :not(#sandbox) {grid-column:2;min-width:0}
+ .study #status {font-weight:650;color:var(--text)}
+ .study .presets {flex-wrap:wrap}
+}

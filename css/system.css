@@ -122,3 +122,23 @@ dialog.sheet-back::backdrop,.bf-board::backdrop {background:rgb(0 0 0 / .76)}
 .bf-page #retry-bot {grid-column:1/-1;color:var(--mint);min-height:44px}
 .bf-page #bf-msg {overflow-wrap:anywhere}
 .tx-page .tx-bubble .move-ref {color:var(--mint)}
+
+#board-wrap:has(.board-grip) {position:relative;min-width:0}
+.board-grip {
+ position:absolute;right:-20px;bottom:0;width:20px;height:32px;padding:2px;z-index:6;
+ color:oklch(80% .035 235);background:transparent;cursor:nwse-resize;touch-action:none
+}
+.board-grip:hover,.board-grip:focus-visible {color:var(--accent);background:rgb(0 0 0 / .45)}
+.board-grip svg {width:100%;display:block;pointer-events:none}
+@media(max-width:899px),(pointer:coarse) {
+ .board-grip {right:0;width:26px;height:26px;padding:7px 2px 2px 7px;clip-path:polygon(90% 0,100% 0,100% 100%,0 100%,0 90%);background:rgb(0 0 0 / .72);color:white}
+}
+.size-dialog {margin:auto;width:min(340px,92vw);padding:18px;color:var(--text);background:oklch(24% .024 250);border:1px solid rgb(255 255 255 / .16);border-radius:14px}
+.size-dialog::backdrop {background:rgb(0 0 0 / .45)}
+.size-dialog form>button {float:right;font-size:22px;width:32px}
+.size-controls {display:flex;align-items:center;gap:10px;margin-top:12px}
+.size-controls input {min-width:0;flex:1;accent-color:var(--accent);height:36px}
+.size-controls output {font-variant-numeric:tabular-nums}
+.size-controls button {padding:9px 12px;background:rgb(255 255 255 / .09);border-radius:8px}
+.miss-review {display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:16px 0}
+.miss-review select {flex:1;min-width:0;background:oklch(25% .02 250);color:inherit;padding:10px;border:1px solid rgb(255 255 255 / .15);border-radius:8px}

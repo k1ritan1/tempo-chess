@@ -1,3 +1,4 @@
+import {resizableBoard} from './board-size.js';
 import {t} from './language.js';
 import {profile as localStorage} from './profile.js';
 import {persist} from './backup.js';
@@ -73,7 +74,7 @@ const ratingOf = id => P[id][2];
 const INTERVALS = [0, 1, 3, 7, 16, 35, 80, 180];
 function schedule(id, ok) {
   const s = st.srs[id] || { stage: 0, lapses: 0, seen: 0 };
-  s.seen++; s.last = Date.now();
+  s.missed = !ok; s.seen++; s.last = Date.now();
   if (ok) { s.stage = Math.min(INTERVALS.length - 1, (s.stage || 0) + (s.seen === 1 ? 2 : 1)); }
   else { s.stage = 1; s.lapses++; }
   s.due = Date.now() + INTERVALS[s.stage] * DAY;
@@ -103,6 +104,7 @@ const cg = Chessground($('#board'), {
   movable: { free: false, showDests: true, events: { after: (o, d) => onMove(o, d) } }, premovable: { enabled: false },
   drawable: { enabled: true },
 });
+resizableBoard($('#board-wrap'));
 new ResizeObserver(() => cg.redrawAll()).observe($('#board-wrap'));
 
 let cur = null;   // { id, chess, moves[], ply, failed, hinted, start, onDone, color }
@@ -441,7 +443,34 @@ function show(view) {
   if (view === 'play') requestAnimationFrame(() => cg.redrawAll());
   window.scrollTo(0, 0);
 }
+function missedPractice() {
+  const box = $('#missed');
+  box.replaceChildren();
+  // A first failure and a first recovery both have stage 1. Track the result explicitly.
+  const latest = new Map(st.log.map(r=>[r.id,r.ok]));
+  const ids = Object.keys(st.srs).filter(id=>P[id] && (st.srs[id].missed ?? (latest.get(id)===false)))
+    .sort((a,b)=>st.srs[a].last-st.srs[b].last);
+  if (!ids.length) return;
+  const groups = new Map();
+  for (const id of ids) for (const theme of new Set(themesOf(id))) {
+    const lesson = sectionFor(theme);
+    if (!lesson) continue;
+    if (!groups.has(lesson.name)) groups.set(lesson.name,[]);
+    groups.get(lesson.name).push(id);
+  }
+  const list = [ids,...groups.values()];
+  const select = document.createElement('select');
+  select.setAttribute('aria-label',t('Тема ошибок','Missed theme'));
+  [t('Все темы','All themes'),...groups.keys()].forEach((name,i)=>
+    select.add(new Option(name+' · '+list[i].length,i)));
+  const start = document.createElement('button');
+  start.className = 'bbtn primary';
+  start.textContent = t('Повторить ошибки','Retry mistakes');
+  start.onclick = ()=> runSession('mistakes',list[select.value].slice(0,10));
+  box.append(select,start);
+}
 function home() {
+  missedPractice();
   session = null; cur = null; $('#tx-options').classList.add('hidden');
   const due = dueIds().length;
   const last = st.log.slice(-50); const acc = last.length ? Math.round(last.filter(r => r.ok).length / last.length * 100) : null;

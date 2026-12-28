@@ -1,3 +1,4 @@
+import {resizableBoard} from './board-size.js';
 import {finishPlan,tacticalNote} from './theory.js';
 import {personal} from './personal.js';
 import {profile as localStorage} from './profile.js';
@@ -175,6 +176,7 @@ const cg = Chessground($('#board'), {
 });
 document.body.classList.toggle('orientation-black', course.color === 'black');
 $('#evalbar').classList.toggle('flipped', course.color === 'black');
+const mountBoardSize = resizableBoard($('#board-wrap'));
 new ResizeObserver(() => cg.redrawAll()).observe($('#board-wrap'));
 
 function dests(chess) {
@@ -1092,6 +1094,7 @@ function openSettings() {
   const tiles = (key, opts, ill) => `<div class="tiles" data-key="${key}">${opts.map(([v, l]) => `<button class="tile ${settings[key] === v ? 'on' : ''}" data-v="${v}">${ill(v)}${l}</button>`).join('')}</div>`;
   const hapticPill = () => `<button class="chip-btn" id="hap-pill">${settings.haptics ? ' Haptics on' : ' Haptics off'}</button>`;
   openSheet('Settings', `
+    <div class="gi"><div class="lbl">${t('Размер доски','Board size')}</div><div id="board-size"></div></div>
     <button class="nav-card" id="go-lines"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>Select Line${CHEV}</button>
     <button class="nav-card" id="go-help"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg>Help${CHEV}</button>
 
@@ -1146,6 +1149,7 @@ function openSettings() {
     });
     const pickSw = (attr, key) => box.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => { settings[key] = b.dataset[attr]; saveSettings(settings); applyTheme(settings); buzz('tap'); box.querySelectorAll(`[data-${attr}]`).forEach(x => x.classList.toggle('on', x === b)); });
     pickSw('board', 'board'); pickSw('pieces', 'pieces'); pickSw('size', 'textSize');
+    mountBoardSize(box.querySelector('#board-size'));
     box.querySelector('#go-lines').onclick = () => { close(); openLinePopover($('#line-pick')); };
     box.querySelector('#go-help').onclick = () => { close(); openHelp(); };
     box.querySelector('#go-depth').onclick = () => { close(); openDepthSheet(false); };

@@ -32,6 +32,14 @@ module.exports=async function usability(browser,baseURL){
     assert.equal(await page.evaluate(()=>document.activeElement.dataset.go),'woodpecker');
     await page.click(selector);
     await page.waitForSelector('#play cg-board');
+    if(width===805){
+     const missed=await page.evaluate(()=>window.__txCur().id);
+     await page.click('#tx-actions button:text("Show solution")');
+     await page.waitForFunction(()=>window.__txCur().done);
+     await page.reload();
+     await page.click('#missed button');
+     assert.equal(await page.evaluate(()=>window.__txCur().id),missed);
+    }
     await page.click('a.pill-btn[href="library.html"]');
     await page.waitForSelector('#masters .ccard');
     await fits('#q');
@@ -62,6 +70,27 @@ module.exports=async function usability(browser,baseURL){
   }
   await page.goto('/train.html?course=italian&line=51');
   await page.waitForSelector('cg-board piece');
+  const initial=(await rect('#board-wrap')).width;
+  if(width>=500){
+   const g=await rect('.board-grip');
+   await page.mouse.move(g.x+g.width/2,g.y+g.height/2);
+   await page.mouse.down();
+   await page.mouse.move(g.x-62,g.y-58,{steps:5});
+   await page.mouse.up();
+  }else{
+   await page.tap('.board-grip');
+   await page.press('.size-dialog input','Home');
+   await page.keyboard.press('Escape');
+  }
+  const smaller=(await rect('#board-wrap')).width;
+  assert.ok(smaller<initial-20,JSON.stringify({width,initial,smaller}));
+  await page.reload();
+  await page.waitForSelector('cg-board piece');
+  assert.equal((await rect('#board-wrap')).width,smaller);
+  await page.click('#btn-settings');
+  await page.click('#board-size button');
+  await page.keyboard.press('Escape');
+  assert.equal((await rect('#board-wrap')).width,initial);
   await page.click('.live-toggle');
   await fits('#rates');await fits('#btn-hint');
   assert.match(await page.innerText('#line-num'),/51 · .+/);

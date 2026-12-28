@@ -120,8 +120,7 @@ function setup(course){
      const info=document.createElement('small');
      const card=deck.stats.cards[key];
      let status='';
-     if(deck.stats.errors[key]){status=t('Ошибка','Mistake');info.dataset.state='error'}
-     else if(card){status=card.due<=Date.now()?t('Повторить','Due'):t('Изучено','Studied');info.dataset.state='known'}
+     if(card && !deck.stats.errors[key]){status=card.due<=Date.now()?t('Повторить','Due'):t('Изучено','Studied');info.dataset.state='known'}
      info.textContent=(status?status+' · ':'')+t('Вариантов','Lines')+' '+count;
      b.append(info);
    }

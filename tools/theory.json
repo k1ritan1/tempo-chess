@@ -1,0 +1,20 @@
+{
+  "branchGames": 60,
+  "branchShare": 0.12,
+  "main": 13,
+  "regular": 10,
+  "rare": 8,
+  "bookDepth": 32,
+  "search": 12,
+  "verify": 18,
+  "tolerance": 38,
+  "extra": [
+    "ponziani",
+    "queens-gambit",
+    "london",
+    "italian",
+    "caro-kann",
+    "french-black",
+    "scotch"
+  ]
+}

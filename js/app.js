@@ -1,3 +1,4 @@
+import {finishPlan,tacticalNote} from './theory.js';
 import {personal} from './personal.js';
 import {profile as localStorage} from './profile.js';
 import {english,t,lang,resumeOnSwitch} from './language.js';
@@ -99,11 +100,6 @@ $('#games').onclick=()=>leaks(course,deck,path=>{
   S.mode='practice';
   startLine(path.index,{startPly:path.ply});
 });
-course.tiers = course.tiers.map((tier, i, tiers) => ({
-  ...tier,
-  name: i === tiers.length - 1 ? 'Весь курс' : i === 0 ? 'Основы' : 'Расширенный курс',
-  sub: i === tiers.length - 1 ? 'Все продолжения' : i === 0 ? 'Главные продолжения' : 'Больше ответов соперника'
-}));
 let settings = getSettings();
 let prog = getProgress(courseId);
 applyTheme(settings);
@@ -268,6 +264,8 @@ function moveLabel(ply, san, moves = []) {
 function noteFor(lineIdx, plyIdx) {
   const moves = lines[lineIdx].moves;
   const key = pathKey(moves, plyIdx + 1);
+  const tactic=tacticalNote(lines[lineIdx],plyIdx);
+  if(tactic)return {text:tactic,key};
   if(!english && course.section==='masters' && !tips[key]){
     const note=autoExplain(fenAt(moves,plyIdx),moves[plyIdx]).replace(/^\S+\s/, "");
     return {text:note,auto:false,key,original:course.notes[key]};
@@ -390,13 +388,15 @@ function lineDots(i) {
 }
 function openLinePopover(anchor) {
   const tier = tierLines();
-  openPopover(anchor, `<div id="lp-list"></div>
+  const traps=lines.map((l,i)=>l.trap?i:-1).filter(i=>i>=0);
+  openPopover(anchor, `${traps.length?`<label class="trap-filter"><input id="lp-traps" type="checkbox"> ${t('Все ловушки','All traps')} · ${traps.length}</label>`:''}<div id="lp-list"></div>
     <div class="pop-foot"><input type="text" id="lp-q" placeholder="Номер или ходы"></div>
     <label class="pop-foot" style="border:0;margin:0;padding-top:4px"><input type="checkbox" class="cb" id="lp-pgn" ${showPgns ? 'checked' : ''}> Показать ходы</label>`, pop => {
     const render = () => {
       const q = pop.querySelector('#lp-q').value.trim().toLowerCase();
       pop.querySelector('#lp-list').classList.toggle('compact', !showPgns);
-      pop.querySelector('#lp-list').innerHTML = plan.ids.map(i => {
+      const choices=pop.querySelector('#lp-traps')?.checked?traps:plan.ids;
+      pop.querySelector('#lp-list').innerHTML = choices.map(i => {
         const l=lines[i];
         const pgn = toPgn(l.moves);
         if (q && (/^\d+$/.test(q) ? !String(i + 1).startsWith(q) : !`${l.name} ${pgn}`.toLowerCase().includes(q))) return '';
@@ -411,6 +411,7 @@ function openLinePopover(anchor) {
         renderModes(); startLine(i);
       });
     };
+    pop.querySelector('#lp-traps')?.addEventListener('change',render);
     pop.querySelector('#lp-q').oninput = render;
     pop.querySelector('#lp-q').onkeydown = e => { if(e.key==='Escape') closePopover(); };
     pop.querySelector('#lp-pgn').onchange = e => { showPgns = e.target.checked; render(); };
@@ -705,7 +706,9 @@ function finishLine() {
     save();
     if (settings.confetti) confetti();
     buzz('done');
-    setCoach('Вариант пройден', lastNote + `<p>${first ? 'Вариант добавлен в очередь повторения.' : 'Повторение завершено.'}</p>`);
+    const summary=first?t('Вариант добавлен в очередь повторения.','Line added to the review queue.'):t('Повторение завершено.','Review complete.');
+    setCoach('',`<div class="lesson-result"><b>${t('Вариант пройден','Line complete')}</b><p>${summary}</p>
+      ${lastNote?`<details><summary>${t('Последний ход и план','Last move and plan')} · ${esc(lines[idx].moves[S.ply-1])}</summary>${lastNote}<p>${esc(finishPlan(course,lines[idx]))}</p></details>`:''}</div>`);
     setPrompt('');
     const next = nextLearnLine();
     setActions([
@@ -1029,7 +1032,9 @@ function openSheet(title, html, onMount, opts = {}) {
 }
 
 function openDepthSheet(firstTime) {
-  configure(course,plan,(limit,popular)=>{
+  configure(course,plan,(limit,popular,source)=>{
+    prog.source=source;
+    prog.planVersion=2;
     prog.limit=limit;
     prog.popular=popular;
     prog.depthChosen=true;

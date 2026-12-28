@@ -111,3 +111,30 @@
  .trainer-page .plan-tools {overflow:auto}
  .trainer-page .coach-row {min-height:100px}
 }
+
+/* Never fade the text that explains a completed exercise. */
+.trainer-page .bubble .note.fade {mask-image:none;-webkit-mask-image:none}
+.lesson-result>b {color:var(--mint);font-size:17px}
+.lesson-result summary {color:var(--muted);cursor:pointer;padding-block:5px}
+.lesson-result summary:hover {color:var(--text)}
+.trainer-page .bubble .lesson-result p {margin:3px 0;line-height:1.35}
+@media (max-width:899px) and (orientation:portrait){
+ body.trainer-page {overflow-y:auto;height:auto}
+ .trainer-page .tr {height:auto;min-height:100dvh}
+ .trainer-page .coach-row {flex:1 0 auto}
+ .trainer-page .bubble {max-height:none;flex:none}
+ .trainer-page .bubble .note {max-height:24dvh;overflow-y:auto;scrollbar-width:thin}
+ .trainer-page .bubble:has(.lesson-result) .note {max-height:none;overflow:visible}
+ .trainer-page .bubble:has(.lesson-result) {font-size:max(15px,var(--coach-size))}
+ .trainer-page .bubble:has(.lesson-result) .bubble-actions {display:grid;grid-template-columns:1fr auto;gap:6px;margin-top:6px}
+ .trainer-page .bubble:has(.lesson-result) .bbtn {font-size:14px;min-height:42px;padding:7px 10px}
+ .trainer-page .bubble:has(.lesson-result) .primary {grid-column:1/-1}
+ .trainer-page #rates {min-height:36px;mask-image:none;padding-inline:12px}
+ .trainer-page .plan-tools button {min-height:40px}
+ .trainer-page .tr:has(.lesson-result) .tr-sub {display:none}
+ .trainer-page .tr:has(.lesson-result) #rates {display:none}
+ .trainer-page .tr:has(.lesson-result) .board-wrap {max-width:min(100vw,100dvh - 370px);max-height:none;min-width:min(280px,100vw)}
+ .trainer-page .tr:has(.lesson-result) .toolbar {padding-top:6px}
+}
+.trap-filter {display:flex;align-items:center;gap:8px;min-height:44px;padding-inline:10px;color:var(--text);cursor:pointer;border-bottom:1px solid rgb(255 255 255 / .12)}
+.trap-filter input {accent-color:var(--mint);width:17px;height:17px}

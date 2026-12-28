@@ -3,7 +3,7 @@ import {persist} from './backup.js';
 import {english,t} from './language.js';
 import {names} from './ru.js';
 import { Chess } from '../vendor/chess.js';
-import { listCourses, MASTERS } from './courses.js';
+import { listCourses, MASTERS, loadCourse } from './courses.js';
 import { getProgress, getSettings, getCustomCourses, saveCustomCourses, resetProgress } from './store.js';
 import { BOARDS, pieceUrl } from './theme.js';
 import { expandPgn, toPgn } from './pgn.js';
@@ -31,7 +31,7 @@ async function card(c0) {
   let c = c0;
   let lines, total;
   if (c.section !== 'custom') {
-    const data = (await import(`./courses/${c.id}.js`)).default;
+    const data = await loadCourse(c.id);
     lines = data.lines.map(l => l.moves);
     total = lines.length;
     if (data.lines[0]?.fen) c = { ...c, startFen: data.lines[0].fen, color: data.lines[0].color };

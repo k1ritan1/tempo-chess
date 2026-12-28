@@ -30,13 +30,27 @@ module.exports=async function checkCloud(browser,baseURL){
  await desktop.waitForFunction(()=>document.querySelector('#cloud')?.textContent==='Сохранено');
  await desktop.evaluate(async()=>{
    const {loadCourse}=await import('/js/courses.js');
-   (await import('/js/memory.js')).memory(await loadCourse('ponziani')).record(0,0,'again');
+   const c=await loadCourse('ponziani');
+   const i=c.lines.findIndex(l=>l.moves.length>40);
+   if(i<0)throw Error('long line missing');
+   const {toPgn}=await import('/js/pgn.js');
+   (await import('/js/store.js')).saveCustomCourses([{id:'custom-roundtrip',title:'Roundtrip',color:'white',lines:[{pgn:toPgn(c.lines[i].moves)}]}]);
+   (await import('/js/memory.js')).memory(c).record(i,40,'again');
  });
  await desktop.waitForFunction(()=>localStorage.getItem('player/test/sync:tempo:ponziani'));
+ await desktop.waitForFunction(()=>localStorage.getItem('player/test/sync:openreps:custom-courses'));
  const phone=await device(375);
  await phone.waitForFunction(()=>JSON.parse(localStorage.getItem('player/test/tempo:ponziani'))?.total===1);
  await phone.waitForFunction(()=>document.querySelector('#cloud')?.textContent==='Сохранено');
  assert.equal(await phone.evaluate(()=>localStorage.getItem('tempo:ponziani')),null);
+ assert.ok(await phone.evaluate(async()=>{
+   const {loadCourse}=await import('/js/courses.js');
+   const c=await loadCourse('ponziani');
+   const line=c.lines.find(l=>l.moves.length>40);
+   const saved=await loadCourse('custom-roundtrip');
+   const data=JSON.parse(localStorage.getItem('player/test/tempo:ponziani'));
+   return Object.values(data.cards).some(v=>v.ply===40)&&saved.lines[0].moves.join(' ')===line.moves.join(' ');
+ }));
  await phone.click('#tools');await phone.click('#personal');
  assert.equal(await phone.locator('.week div').count(),7);
  await phone.click('.personal button');

@@ -176,7 +176,7 @@ function panel() {
     <label>Email <input required type="email" autocomplete="email"></label>
     <label>${t("Пароль","Password")} <input required type="password" autocomplete="current-password" minlength="8"></label>
     <div class="presets"><button>${t('Войти','Sign in')}</button><button value="signup">${t('Создать аккаунт','Create account')}</button></div>
-    <button value="link" formnovalidate>${t('Получить ссылку для входа','Email a sign-in link')}</button>
+    <details><summary>${t('Вход по ссылке для команды Supabase','Supabase team email access')}</summary><button value="link" formnovalidate>${t('Получить ссылку для входа','Email a sign-in link')}</button></details>
     <p role="status"></p></form>`;
   const close = document.createElement("button");
   close.textContent = "Закрыть";

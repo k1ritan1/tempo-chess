@@ -1,17 +1,22 @@
 import { t, lang } from "./language.js";
-import { frequency, games } from "./frequency.js";
+import * as masters from "./frequency.js";
+
+import * as club from './lichess-frequency.js';
 
 export function makePlan(course, progress) {
+  const source=progress.source==='twic'?masters:club;
+  const start=source===masters?8:4;
+  const {frequency,games}=source;
   const all = course.lines.map((_, i) => i);
   // Missing prefixes (including everything beyond the source limit) are unknown.
   const scores=course.lines.map(({moves})=>{
     const counts=[];
-    if(!moves.startFen)for(let n=8;n<=Math.min(24,moves.length);n++){
+    if(!moves.startFen)for(let n=start;n<=moves.length;n++){
       const path=moves.slice(0,n).join(' ').replace(/[+#]/g,'');
       if(!Object.hasOwn(frequency,path)||!frequency[path])break;
       counts.push(frequency[path]);
     }
-    const depth=counts.length?counts.length+7:0;
+    const depth=counts.length?counts.length+start-1:0;
     const exact=depth===moves.length && depth>0;
     const count=counts.at(-1);
     const label=exact?count.toLocaleString(lang)+t(' партий',' games'):
@@ -21,7 +26,10 @@ export function makePlan(course, progress) {
   });
   const available=scores.some(score=>score.depth);
   const popular = available && !!progress.popular;
-  const count = Math.min(
+  // A saved full course should also include newly appended lines.
+  const previousFull=course.originalSize && progress.planVersion!==2 &&
+    (progress.limit===course.originalSize || (!progress.limit && progress.depth===2));
+  const count = previousFull?all.length:Math.min(
     all.length,
     progress.limit ||
       (course.tiers[progress.depth]?.count || all.length),
@@ -37,8 +45,15 @@ export function makePlan(course, progress) {
     : progress.limit
       ? course.order.slice(0, count).sort((a, b) => a - b)
       : course.order;
+  let ids=order.slice(0,count);
+  if(popular && course.tiers.some(tier=>tier.count===count)){
+    const traps=order.filter(i=>course.lines[i].trap);
+    const keep=new Set([...traps,...order.filter(i=>!course.lines[i].trap).slice(0,count-traps.length)]);
+    ids=order.filter(i=>keep.has(i));
+  }
   return {
-    ids: order.slice(0, count),
+    source:source===masters?'twic':'lichess',games,start,
+    ids,
     count,
     popular,
     available,
@@ -65,6 +80,7 @@ export function configure(course, plan, apply, first = false) {
     <input aria-label="Количество вариантов" type="range" min="1" max="${total}" value="${plan.count}">
     <div class="presets"></div>
     <label>Порядок <select><option>По курсу</option><option ${plan.available ? "" : "disabled"}>По популярности</option></select></label>
+    <label id="sample">${t('База','Database')} <select><option value="lichess">Lichess · 2026-11</option><option value="twic">TWIC 1600–1609</option></select></label>
     <p></p><div class="rankings"></div>
     <div class="presets"><button type="button" id="cancel-plan">Отмена</button><button id="depth-go">Применить</button></div>
   </form>`;
@@ -73,6 +89,13 @@ export function configure(course, plan, apply, first = false) {
   const [number, slider] = form.querySelectorAll("input");
   const sort = form.querySelector("select");
   sort.selectedIndex = Number(plan.popular);
+  const sample=form.querySelector('#sample select');
+  sample.value=plan.source;
+  sample.onchange=()=>{
+    plan=makePlan(course,{source:sample.value,popular:true});
+    render();
+  };
+  sort.options[1].disabled=!plan.available&&!makePlan(course,{source:plan.source==='twic'?'lichess':'twic'}).available;
   const presets = form.querySelector(".presets");
   for (const n of new Set(
     [5, 10, 20, ...course.tiers.map((t) => t.count), total]
@@ -81,7 +104,8 @@ export function configure(course, plan, apply, first = false) {
   )) {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = n === total ? "Все" : n;
+    const tier=course.tiers.find(x=>x.count===n);
+    button.textContent = tier ? tier.name+' · '+n : n;
     button.onclick = () => {
       number.value = slider.value = n;
       render();
@@ -90,14 +114,16 @@ export function configure(course, plan, apply, first = false) {
   }
   const list = form.querySelector(".rankings");
   function render() {
+    sample.parentElement.hidden=!sort.selectedIndex;
     list.replaceChildren();
     form.querySelector("p").textContent=sort.selectedIndex
       ? t('Сначала полные совпадения по числу партий. Затем частичные по длине совпадения. Указан последний подтверждённый ход.','Full lines by game count first, then partial matches by depth. The last confirmed move is shown.')+
-        ' TWIC 1600–1609 · '+games.toLocaleString(lang)+t(' партий. Охват 8–24 полухода.',' games. Coverage 8–24 plies.')
+        ' '+plan.games.toLocaleString(lang)+t(' партий.',' games.')+(plan.source==='twic'?t(' До 24 полуходов.',' Up to 24 plies.'):'')
       :plan.available?'':t('Нет статистики для этого курса.','No data for this course.');
     if(!sort.selectedIndex)return;
     let group;
-    for(const [rank,id] of plan.ranked.slice(0,+slider.value).entries()){
+    const preview=makePlan(course,{popular:true,limit:+slider.value,source:sample.value,planVersion:2});
+    for(const [rank,id] of preview.ids.entries()){
       const {counts,exact,depth,label}=plan.scores[id];
       const section=exact?t('Весь вариант','Full line'):depth?t('Только начало','Partial matches'):t('Без статистики','Unranked');
       if(section!==group){
@@ -116,7 +142,7 @@ export function configure(course, plan, apply, first = false) {
       course.lines[id].moves.forEach((san,i)=>{
         const move=document.createElement(i<depth?'strong':'span');
         move.textContent=(i%2?'':(i/2+1)+'. ')+san+' ';
-        if(i>=7&&i<depth)move.title=String(counts[i-7]);
+        if(i>=plan.start-1&&i<depth)move.title=String(counts[i-plan.start+1]);
         path.append(move);
       });
       row.append(summary,path);
@@ -149,7 +175,7 @@ export function configure(course, plan, apply, first = false) {
   form.onsubmit = (e) => {
     e.preventDefault();
     dialog.close();
-    apply(Number(number.value), !!sort.selectedIndex);
+    apply(Number(number.value), !!sort.selectedIndex,sample.value);
   };
   dialog.showModal();
 }

@@ -1,5 +1,5 @@
 import { t } from "./language.js";
-import { Chess } from "../vendor/chess.js";
+import {parseGames,gameList} from './game-review.js';
 
 async function fetchGames(site, user, color) {
   const name = encodeURIComponent(user);
@@ -30,19 +30,20 @@ async function fetchGames(site, user, color) {
         g.rules === "chess" &&
         g[color].username.toLowerCase() === user.toLowerCase(),
     )
-    .slice(-50)
+    .slice(-50).reverse()
     .map((g) => g.pgn)
     .join("\n\n");
 }
 
 export function leaks(course, deck, practice) {
+  const stop=new AbortController();
   const dialog = document.createElement("dialog");
   dialog.className = "plan-dialog leaks";
   dialog.innerHTML = `<div class="presets"><h2>Мои партии</h2><button id="exit">Закрыть</button></div>
   <p>${t("Первое отклонение от курса за " + (course.color === "white" ? "белых" : "чёрных") + ". До 50 партий.", "First deviation as " + course.color + ". Up to 50 games.")}</p>
   <select><option value="file">Файл PGN</option><option value="lichess">Lichess</option><option value="chess">Chess.com · последний месяц</option></select>
   <input type="file" accept=".pgn,.txt">
-  <input type="text" hidden placeholder="Имя игрока">
+  <input type="text" aria-label="${t('Имя игрока','Player name')}">
   <button id="run">Найти отклонения</button><p id="report"></p><div id="results"></div>`;
   document.body.append(dialog);
   dialog.showModal();
@@ -51,11 +52,13 @@ export function leaks(course, deck, practice) {
     file = find("[type=file]"),
     name = find("[type=text]");
   find("#exit").onclick = () => dialog.close();
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => {stop.abort();dialog.remove()};
   site.onchange = () => {
     file.hidden = site.value !== "file";
-    name.hidden = !file.hidden;
+    name.placeholder=file.hidden?t('Имя игрока','Player name'):t('Ваш ник в PGN (необязательно)','Your PGN name (optional)');
   };
+  site.onchange();
+  find("#run").textContent=t('Анализировать партии','Analyze games');
   find("#run").onclick = async () => {
     const report = find("#report");
     const results = find("#results");
@@ -72,20 +75,11 @@ export function leaks(course, deck, practice) {
         ? await fetchGames(site.value, user, course.color)
         : await file.files[0].text();
       const hits = new Map();
-      let checked = 0;
-      for (const raw of text
-        .split(/\n(?=\[Event )/)
-        .filter((g) => g.trim())
-        .slice(0, 50)) {
-        const game = new Chess();
-        try {
-          game.loadPgn(raw.trim());
-        } catch {
-          continue;
-        }
-        checked++;
-        for (const [ply, m] of game.history({ verbose: true }).entries()) {
-          if (m.color !== course.color[0] || ply < 2) continue;
+      const {games,skipped}=parseGames(text,course.color,user);
+      const checked=games.length;
+      for (const game of games) {
+        for (const m of game.moves) {
+          if(Number(m.before.split(' ')[5])<2)continue;
           const position = m.before.split(" ").slice(0, 4).join(" ");
           const choices = deck.alternatives.get(position);
           if (!choices || choices.has(m.san)) continue;
@@ -97,19 +91,25 @@ export function leaks(course, deck, practice) {
             path,
             played: m.san,
             expected,
-            count: 0,
+            count: 0, losses:0,
           };
           hit.count++;
+          if(game.outcome==='loss')hit.losses++;
           hits.set(id, hit);
           break;
         }
       }
-      report.textContent = checked
-        ? t("Проверено партий — ", "Games checked · ") +
-          checked +
-          t(" · разных отклонений — ", " · deviations · ") +
-          hits.size
-        : "Нет подходящих партий.";
+      const total=key=>games.filter(g=>g.outcome===key).length;
+      report.textContent=checked?
+        t('Партий','Games')+' · '+checked+' · '+t('Победы / ничьи / поражения','Wins / draws / losses')+' '+[total('win'),total('draw'),total('loss')].join(' / ')+
+        (total('unknown')?' · '+t('Без результата','Unfinished')+' '+total('unknown'):'')+
+        ' · '+t('Разных отклонений','Distinct deviations')+' '+hits.size:t('Нет подходящих партий.','No matching games.');
+      if(skipped)report.textContent+=' · '+t('Пропущено','Skipped')+' '+skipped;
+      if(hits.size){
+        const note=document.createElement('p');
+        note.textContent=t('Слева ваш ход, справа ход курса. Отклонение может быть хорошим ходом.','Your move is on the left, the course move on the right. A deviation can still be good.');
+        results.append(note);
+      }
       for (const hit of [...hits.values()].sort((a, b) => b.count - a.count)) {
         const button = document.createElement("button");
         button.textContent =
@@ -120,7 +120,7 @@ export function leaks(course, deck, practice) {
           " → " +
           hit.expected +
           "  ×" +
-          hit.count +
+          hit.count + t(" · поражений "," · losses ")+hit.losses +
           t(" · Повторить", " · Review");
         button.onclick = () => {
           dialog.close();
@@ -128,6 +128,7 @@ export function leaks(course, deck, practice) {
         };
         results.append(button);
       }
+      if(checked)gameList(results,games,course.color,stop.signal);
     } catch {
       report.textContent =
         "Загрузка не удалась. Проверьте имя или выберите файл PGN.";

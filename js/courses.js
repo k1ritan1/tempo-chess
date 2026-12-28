@@ -1,3 +1,4 @@
+import {expandTheory} from './theory.js';
 // Course registry: built-in "Masters" courses plus courses the user imports from PGN.
 import { getCustomCourses } from './store.js';
 import { parseMoves } from './pgn.js';
@@ -140,6 +141,7 @@ export async function loadCourse(id) {
   if (master) {
     base = (await import(`./courses/${id}.js`)).default;
     notes = await loadNotes(base.lines.some(l => l.trap) ? [...master.noteParts, `${id}-traps`] : master.noteParts);
+    if(!master.section) base=await expandTheory(base);
     base = { ...base, title:master.title, blurb: master.blurb, intro: notes.intro || master.fallbackIntro, section: master.section || 'masters' };
   } else {
     const c = getCustomCourses().find(x => x.id === id);
@@ -163,6 +165,6 @@ export async function loadCourse(id) {
   const traps = base.lines.map((l, i) => l.trap ? i : -1).filter(i => i >= 0);
   const mainIdx = base.lines.map((_, i) => i).filter(i => !base.lines[i].trap);
   base.order = [...traps, ...(base.fixedOrder ? mainIdx : spreadOrder(mainIdx, base.lines))];
-  if (traps.length) base.tiers = base.tiers.map(t => ({ ...t, count: t.count + traps.length, sub: `${t.sub} · incl. ${traps.length} traps` }));
+  if (!base.originalSize && traps.length) base.tiers = base.tiers.map(t => ({ ...t, count: t.count + traps.length, sub: `${t.sub} · incl. ${traps.length} traps` }));
   return base;
 }

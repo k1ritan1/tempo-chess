@@ -33,6 +33,21 @@ require('./server.cjs')(async(baseURL)=>{
  for(const m of MASTERS){
  const c=await loadCourse(m.id);
  if(!memory(c).paths.size || new Set(c.order).size!==c.lines.length) throw Error(m.id);
+ if(c.originalSize){
+   const {makePlan}=await import('/js/plan.js');
+   const {toPgn}=await import('/js/pgn.js');
+   const longest=c.lines.reduce((a,b)=>a.moves.length>b.moves.length?a:b);
+   const roundtrip=expandPgn(toPgn(longest.moves));
+   if(roundtrip.errors.length||roundtrip.lines[0].moves.length!==longest.moves.length)throw Error('PGN '+m.id);
+   for(const popular of [true,false]){
+     let prev=[];
+     for(const tier of c.tiers){
+       const plan=makePlan(c,{limit:tier.count,planVersion:2,popular});
+       if(!prev.every(i=>plan.ids.includes(i))||c.lines.some((l,i)=>l.trap&&!plan.ids.includes(i)))throw Error('tiers '+m.id);
+       prev=plan.ids;
+     }
+   }
+ }
  lines+=c.lines.length;
  }
  const d=memory({id:"test",color:"white",lines:expandPgn("1.Nf3 d5 2.d4 Nf6 3.c4\n1.d4 Nf6 2.Nf3 d5 3.c4").lines});
@@ -86,7 +101,7 @@ require('./server.cjs')(async(baseURL)=>{
  await p.waitForSelector('cg-board piece');
  if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
  await p.click('.live-toggle');
- assert.match(await p.locator('#rates').innerText(),/В курсе · 30/);
+ assert.match(await p.locator('#rates').innerText(),/В курсе · 3[1-9]/);
  assert.match(await p.locator('#rates').innerText(),/100%/);
  await p.click('.live-toggle');
  await p.click('#tools');
@@ -175,6 +190,7 @@ require('./server.cjs')(async(baseURL)=>{
  }),true);
  await p.goto('/library.html');
  await p.waitForSelector('#masters .ccard');
+ assert.match(await p.locator('#masters a[href*=ponziani] .count').first().innerText(),/32/);
  await p.waitForSelector('#custom .ccard');
  await p.fill('#imp-pgn','1.e4 e5 2.Nf9');
  await p.click('#imp-go');
@@ -195,7 +211,9 @@ require('./server.cjs')(async(baseURL)=>{
  await p.click('#progress');
  assert.equal(await p.locator('.due-position').count(),2);
  await p.locator('.due-position').filter({hasText:'e4 d5'}).click();
- const board=await p.locator('#board').boundingBox();
+ await p.locator('#board cg-board').waitFor();
+ await p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+ const board=await p.locator('#board cg-board').boundingBox();
  for(const [file,rank] of [[5,4],[4,5]]){
    await p.mouse.click(board.x+(file-.5)*board.width/8,board.y+(8.5-rank)*board.height/8);
  }
@@ -207,6 +225,7 @@ require('./server.cjs')(async(baseURL)=>{
  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('openreps:progress:scandinavian')||'{}').discovered||{}),{});
  assert.deepEqual(errors,[]);
  await require("./cloud.cjs")(browser,baseURL);
+ await require("./review.cjs")(browser,baseURL);
  console.log("OK");
  }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

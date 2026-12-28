@@ -1,3 +1,4 @@
+import {showPage} from './tool-page.js';
 import {t} from './language.js';
 import {bindTablebase} from './tablebase.js';
 import { Chess } from "../vendor/chess.js";
@@ -15,7 +16,7 @@ export function study(fen, color) {
     <div class="presets"><button id="engine">Доиграть со Stockfish</button><select aria-label="Уровень"><option value="1">Легко</option><option value="3" selected>Средне</option><option value="5">Сложно</option></select></div>
     <div class="live-controls"></div><div class="frequencies" hidden></div>`;
   document.body.append(dialog);
-  dialog.showModal();
+  showPage(dialog,'study');
   const find = (selector) => dialog.querySelector(selector);
   const tablebase=bindTablebase(find("#syzygy"),find("#outcome"));
   const live = explorer(find(".live-controls"), find(".frequencies"));

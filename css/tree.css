@@ -42,3 +42,12 @@ p{color:var(--muted);margin:12px 0}
 .tree-tools button:nth-child(n+3){flex:1}
 .view-tabs [aria-pressed=true]{color:var(--mint)}
 .diagram button {font-size:13px}
+.tree-tools:not([hidden]){flex-wrap:wrap}
+.tree-scroll.fitted{display:grid;place-items:center;height:46dvh;overflow:hidden}
+.tree-scroll.fitted[hidden]{display:none}
+.diagram.overview{cursor:zoom-in;outline-offset:0}
+.diagram svg{stroke:oklch(76% .056 233 / .67)}
+.diagram circle{fill:var(--mint);stroke:none}
+.diagram path.trace{stroke:oklch(88% .09 78);stroke-width:2.5px}
+#views .diagram button{background:var(--panel-3)}
+#views .diagram [aria-current]{background:var(--accent-grad);outline-color:var(--mint)}

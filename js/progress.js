@@ -1,10 +1,11 @@
+import {showPage} from './tool-page.js';
 import { t, lang } from "./language.js";
 
 export function bindProgress(deck, plan, practice) {
   const tree = document.querySelector("#tree");
   tree.hidden = deck.course.section === "personal";
   tree.href = "tree.html?course=" + encodeURIComponent(deck.course.id);
-  tree.textContent = t("Дерево дебюта","Opening tree");
+  tree.textContent = t("Дерево","Tree");
   document.querySelector("#progress").onclick = () => {
     const {stats, course} = deck;
     const dialog = document.createElement("dialog");
@@ -40,6 +41,6 @@ export function bindProgress(deck, plan, practice) {
     page();
     document.body.append(dialog);
     dialog.onclose=()=>dialog.remove();
-    dialog.showModal();
+    showPage(dialog,'progress');
   };
 }

@@ -1,13 +1,63 @@
+import {showPage} from './tool-page.js';
 import { t } from "./language.js";
 import {parseGames,gameList} from './game-review.js';
 
+import {profile} from './profile.js';
+
+// Track public game identities per side. No PGN, access tokens or passwords are stored.
+const linkKey = site=>'public-games:'+site;
+const linked = site=>JSON.parse(profile.getItem(linkKey(site)) || 'null');
+async function markFresh(site,user,color,games,signal){
+  const previous=linked(site);
+  const link=previous?.user.toLowerCase()===user.toLowerCase()?previous:{user};
+  const seen=new Set(link[color]?.ids);
+  for(const game of games){
+    const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(game.gameId));
+    const id=Array.from(new Uint8Array(bytes).slice(0,12),v=>v.toString(16).padStart(2,'0')).join('');
+    game.fresh=!seen.has(id);
+    seen.add(id);
+  }
+  signal.throwIfAborted();
+  link[color]={ids:[...seen].slice(-500),time:Date.now()};
+  profile.setItem(linkKey(site),JSON.stringify(link));
+}
+
+// A provider's cooldown must not block local PGN imports or the other provider.
+const pauseKey=site=>'tempo.games.retry.'+site;
+async function request(site,url,signal){
+  if(Number(sessionStorage.getItem(pauseKey(site)))>Date.now())throw Error('cooldown');
+  const response=await fetch(url,{signal});
+  if(response.status===429){
+    const header=response.headers.get('Retry-After');
+    const until=Number(header)>0?Date.now()+Number(header)*1000:Date.parse(header);
+    sessionStorage.setItem(pauseKey(site),String(Math.max(Date.now()+60000,until||0)));
+    throw Error('cooldown');
+  }
+  if(!response.ok)throw Error('unavailable');
+  return response;
+}
+function retryMessage(site){
+  const seconds=Math.ceil((Number(sessionStorage.getItem(pauseKey(site)))-Date.now())/1000);
+  return seconds>0?t('Лимит запросов. Повторите через ','Rate limited. Retry in ')+seconds+t(' с. ','s. '):'';
+}
+
+async function ratings(site,user){
+  const id=encodeURIComponent(user.toLowerCase());
+  const lichess=site==='lichess';
+  const url=lichess?'https://lichess.org/api/user/'+id:'https://api.chess.com/pub/player/'+id+'/stats';
+  const response=await request(site,url,AbortSignal.timeout(10000));
+  const data=await response.json();
+  const scores={};
+  for(const mode of ['rapid','blitz','bullet']){
+    const value=lichess?data.perfs?.[mode]:data['chess_'+mode]?.last;
+    if(Number.isFinite(value?.rating)&&value.games!==0)scores[mode]=value.rating;
+  }
+  return scores;
+}
+
 async function fetchGames(site, user, color) {
-  const name = encodeURIComponent(user);
-  const get = async (url) => {
-    const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw Error();
-    return response;
-  };
+  const name = encodeURIComponent(user.toLowerCase());
+  const get=url=>request(site,url,AbortSignal.timeout(15000));
   if (site === "lichess") {
     const response = await get(
       "https://lichess.org/api/games/user/" +
@@ -16,13 +66,16 @@ async function fetchGames(site, user, color) {
         color +
         "&clocks=false&evals=false&opening=false",
     );
-    return response.text();
+    const text=await response.text();
+    if(text.trim()&&!text.trimStart().startsWith('['))throw Error('unexpected format');
+    return text;
   }
   const response = await get(
     "https://api.chess.com/pub/player/" + name + "/games/archives",
   );
   const url = (await response.json()).archives.at(-1);
   if (!url) return "";
+  if(new URL(url).origin!=='https://api.chess.com')throw Error();
   const archive = await (await get(url)).json();
   return archive.games
     .filter(
@@ -42,40 +95,145 @@ export function leaks(course, deck, practice) {
   dialog.innerHTML = `<div class="presets"><h2>Мои партии</h2><button id="exit">Закрыть</button></div>
   <p>${t("Первое отклонение от курса за " + (course.color === "white" ? "белых" : "чёрных") + ". До 50 партий.", "First deviation as " + course.color + ". Up to 50 games.")}</p>
   <select><option value="file">Файл PGN</option><option value="lichess">Lichess</option><option value="chess">Chess.com · последний месяц</option></select>
-  <input type="file" accept=".pgn,.txt">
+  <input id="local-file" type="file" accept=".pgn,.txt">
   <input type="text" aria-label="${t('Имя игрока','Player name')}">
-  <button id="run">Найти отклонения</button><p id="report"></p><div id="results"></div>`;
+  <section id="public-link" hidden>
+    <label><input type="checkbox"> ${t('Запомнить профиль на этом устройстве','Remember profile on this device')}</label>
+    <p>${t('Только публичные партии. Обновление вручную.','Public games only. Refresh manually.')}</p>
+    <button id="ratings">${t('Обновить рейтинги','Refresh ratings')}</button>
+    <p id="ratings-list" role="status"></p>
+    <details id="rating-history" hidden><summary>${t('История рейтинга','Rating history')}</summary><ol></ol></details>
+    <small></small> <button id="unlink">${t('Отвязать','Unlink')}</button>
+    <details><summary>${t('Загрузить PGN этого игрока','Import PGN for this player')}</summary>
+      <input id="profile-pgn" type="file" accept=".pgn,.txt">
+    </details>
+  </section>
+  <button id="run">Найти отклонения</button><p id="report" role="status"></p><div id="results"></div>`;
   document.body.append(dialog);
-  dialog.showModal();
+  showPage(dialog,'games');
   const find = (s) => dialog.querySelector(s);
   const site = find("select"),
     file = find("[type=file]"),
     name = find("[type=text]");
   find("#exit").onclick = () => dialog.close();
   dialog.onclose = () => {stop.abort();dialog.remove()};
+  const remember=find('[type=checkbox]');
+  const archive=find('#profile-pgn');
+  const lock=state=>{
+    for(const el of [site,name,file,archive,remember,find('#ratings'),find('#unlink'),find('#run')])el.disabled=state;
+  };
+  const formatScores=(scores,old={})=>{
+    const labels={rapid:t('Рапид','Rapid'),blitz:t('Блиц','Blitz'),bullet:t('Пуля','Bullet')};
+    return Object.entries(scores).map(([mode,value])=>{
+      const diff=value-old[mode];
+      return labels[mode]+' '+value+(diff?' ('+(diff>0?'+':'')+diff+')':'');
+    }).join(' · ');
+  };
+  const display=(scores,old)=>{find('#ratings-list').textContent=formatScores(scores,old)};
+  const refresh=()=>{
+    const saved=linked(site.value);
+    const time=saved?.[course.color]?.time;
+    const history=saved?.history||[];
+    find('#rating-history').hidden=!history.length;
+    find('#rating-history ol').replaceChildren(...history.map((entry,i)=>{
+      const li=document.createElement('li');
+      li.textContent=new Date(entry.time).toLocaleString()+' · '+formatScores(entry.scores,history[i-1]?.scores);
+      return li;
+    }).reverse());
+    find('#public-link').hidden=!file.hidden;
+    find('#unlink').hidden=!saved;
+    find('#public-link small').textContent=saved?[saved.user,time&&new Date(time).toLocaleString()].filter(Boolean).join(' · '):'';
+    find('#run').textContent=file.hidden && remember.checked?
+      t('Обновить партии','Sync games'):t('Анализировать партии','Analyze games');
+  };
+  find('#ratings').onclick=async()=>{
+    const user=name.value.trim();
+    const output=find('#ratings-list');
+    if(!user){name.focus();return}
+    lock(true);
+    output.textContent=t('Проверяем рейтинг…','Checking ratings…');
+    try{
+      const scores=await ratings(site.value,user);
+      if(stop.signal.aborted)return;
+      if(!Object.keys(scores).length){
+        output.textContent=t('Нет рейтингов за сыгранные партии','No rated games found');
+        return;
+      }
+      const saved=linked(site.value);
+      const link=saved?.user.toLowerCase()===user.toLowerCase()?saved:{user};
+      display(scores,link.scores);
+      if(remember.checked){
+        const history=link.history||[];
+        if(JSON.stringify(history.at(-1)?.scores)!==JSON.stringify(scores))history.push({time:Date.now(),scores});
+        profile.setItem(linkKey(site.value),JSON.stringify({...link,scores,history:history.slice(-30)}));
+        refresh();
+      }
+    }catch{
+      const saved=linked(site.value);
+      const same=saved?.user.toLowerCase()===user.toLowerCase()&&saved.scores;
+      output.textContent=retryMessage(site.value)+(same?
+        t('Нет обновления. Сохранено: ','Refresh failed. Saved ratings: ')+formatScores(saved.scores):
+        t('Рейтинги недоступны. Проверьте имя или повторите позже.','Ratings unavailable. Check the name or try later.'));
+    }
+    finally{lock(false)}
+  };
+  name.oninput=()=>{display({});find('#results').replaceChildren();find('#report').textContent=''};
+  remember.onchange=refresh;
+  archive.onchange=()=>{if(archive.files.length)find('#run').click()};
+  find('#unlink').onclick=()=>{
+    profile.removeItem(linkKey(site.value));
+    site.onchange();
+  };
   site.onchange = () => {
+    find('#results').replaceChildren();
+    find('#report').textContent='';
+    const saved=linked(site.value);
+    name.value=saved?.user||'';
+    display(saved?.scores||{});
+    archive.closest('details').open=false;
+    archive.value='';
+    remember.checked=!!saved;
+
     file.hidden = site.value !== "file";
     name.placeholder=file.hidden?t('Имя игрока','Player name'):t('Ваш ник в PGN (необязательно)','Your PGN name (optional)');
+    refresh();
   };
+  site.value=['lichess','chess'].find(id=>linked(id))||'file';
   site.onchange();
-  find("#run").textContent=t('Анализировать партии','Analyze games');
   find("#run").onclick = async () => {
     const report = find("#report");
     const results = find("#results");
-    results.replaceChildren();
     const user = name.value.trim();
     if (file.hidden ? !user : !file.files.length) {
-      report.textContent = "Выберите файл или укажите имя игрока.";
+      archive.value='';
+      report.textContent = t("Выберите файл или укажите имя игрока.","Choose a file or enter a username.");
       return;
     }
-    find("#run").disabled = true;
-    report.textContent = "Проверяем партии…";
+
+    lock(true);
+    report.textContent = t("Проверяем партии…","Checking games…");
     try {
-      const text = file.hidden
+      const imported=archive.files[0];
+      archive.value='';
+      const text = imported?await imported.text():file.hidden
         ? await fetchGames(site.value, user, course.color)
         : await file.files[0].text();
       const hits = new Map();
-      const {games,skipped}=parseGames(text,course.color,user);
+      const parsed=parseGames(text,course.color,user);
+      const skipped=parsed.skipped;
+      const games=file.hidden?[...new Map(parsed.games.map(g=>[g.gameId,g])).values()]:parsed.games;
+      const syncing=file.hidden && remember.checked && games.length;
+      if(syncing){
+        await markFresh(site.value,user,course.color,games,stop.signal);
+        refresh();
+        games.sort((a,b)=>Number(b.fresh)-Number(a.fresh));
+      }
+      if(stop.signal.aborted)return;
+      if(!games.length&&results.children.length){
+        report.textContent=t('Нет новых данных. Показан прежний разбор.','No matching data. Showing previous analysis.');
+        return;
+      }
+      results.replaceChildren();
       const checked=games.length;
       for (const game of games) {
         for (const m of game.moves) {
@@ -104,6 +262,7 @@ export function leaks(course, deck, practice) {
         t('Партий','Games')+' · '+checked+' · '+t('Победы / ничьи / поражения','Wins / draws / losses')+' '+[total('win'),total('draw'),total('loss')].join(' / ')+
         (total('unknown')?' · '+t('Без результата','Unfinished')+' '+total('unknown'):'')+
         ' · '+t('Разных отклонений','Distinct deviations')+' '+hits.size:t('Нет подходящих партий.','No matching games.');
+      if(syncing)report.textContent+=' · '+t('Новых','New')+' '+games.filter(g=>g.fresh).length;
       if(skipped)report.textContent+=' · '+t('Пропущено','Skipped')+' '+skipped;
       if(hits.size){
         const note=document.createElement('p');
@@ -130,10 +289,11 @@ export function leaks(course, deck, practice) {
       }
       if(checked)gameList(results,games,course.color,stop.signal);
     } catch {
-      report.textContent =
-        "Загрузка не удалась. Проверьте имя или выберите файл PGN.";
+      if(file.hidden)archive.closest('details').open=true;
+      report.textContent=retryMessage(site.value)+t('Не удалось загрузить партии. Проверьте имя или выберите PGN.','Could not load games. Check the username or import PGN.')+
+        (results.children.length?t(' Показан прежний разбор.',' Showing previous analysis.'):'');
     } finally {
-      find("#run").disabled = false;
+      lock(false);
     }
   };
 }

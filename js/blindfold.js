@@ -26,19 +26,23 @@ let opts = { level: 2, color: 'white', nato: false, rate: 1, voice: '', ai: '', 
 if (!opts.ai && /vercel\.app$/.test(location.hostname)) opts.ai = '/api/blindfold';
 
 // ---------------------------------------------------------------- setup screen
-$('#levels').innerHTML = LEVELS.map((l, i) => `<button class="bf-level ${i === opts.level ? 'on' : ''}" data-i="${i}"><b>${l.name}</b><small>${l.elo}</small></button>`).join('');
+$('#levels').innerHTML = LEVELS.map((l, i) => `<button class="bf-level ${i === opts.level ? 'on' : ''}" data-i="${i}" aria-pressed="${i===opts.level}"><b>${l.name}</b><small>${l.elo}</small></button>`).join('');
 $('#levels').ariaBusy='false';
 $('#start').disabled=false;
 $('#advanced-label').textContent=t('Голос и другие настройки','Voice & advanced settings');
 $('#retry-bot').textContent=t('Повторить ход бота','Retry bot move');
+function selectChoice(button,selected){
+  button.classList.toggle('on',selected);
+  button.setAttribute('aria-pressed',String(selected));
+}
 $('#levels').onclick = e => {
   const b = e.target.closest('.bf-level'); if (!b) return;
   opts.level = +b.dataset.i; saveOpts();
-  document.querySelectorAll('.bf-level').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.bf-level').forEach(x => selectChoice(x,x===b));
 };
 document.querySelectorAll('#color-tiles .tile').forEach(t => {
-  t.classList.toggle('on', t.dataset.color === opts.color);
-  t.onclick = () => { opts.color = t.dataset.color; saveOpts(); document.querySelectorAll('#color-tiles .tile').forEach(x => x.classList.toggle('on', x === t)); };
+  selectChoice(t,t.dataset.color===opts.color);
+  t.onclick = () => { opts.color = t.dataset.color; saveOpts(); document.querySelectorAll('#color-tiles .tile').forEach(x => selectChoice(x,x===t)); };
 });
 $('#opt-nato').checked = opts.nato; $('#opt-nato').onchange = e => { opts.nato = e.target.checked; saveOpts(); };
 $('#opt-rate').value = opts.rate; $('#opt-rate').oninput = e => { opts.rate = +e.target.value; saveOpts(); };

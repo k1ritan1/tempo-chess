@@ -1,3 +1,4 @@
+import {showPage} from './tool-page.js';
 import {profile,owner,switchPlayer} from './profile.js';
 import {t} from './language.js';
 import "./backup.js";
@@ -189,7 +190,7 @@ function panel() {
   dialog.append(close);
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
-  dialog.showModal();
+  showPage(dialog,'cloud');
   if (account) {
     client.auth
       .getSession()
@@ -209,7 +210,7 @@ function panel() {
       const {error}=await client.auth.signOut({scope:'local'});
       if(error){dialog.querySelector('p').textContent=error.message;return}
       account = null;
-      switchPlayer(null);
+      if(window.localStorage.getItem('tempo.active'))switchPlayer(null);
       dialog.close();
     };
     return;
@@ -276,7 +277,7 @@ function panel() {
 if(button)button.onclick=panel;
 setInterval(()=>{if(account&&!document.hidden&&!active)sync()},60000);
 client.auth.onAuthStateChange((event,session)=>{
-  if(event==='SIGNED_OUT'&&owner)switchPlayer(null);
+  if(event==='SIGNED_OUT'&&owner&&window.localStorage.getItem('tempo.active'))switchPlayer(null);
   if(event==='SIGNED_IN'&&account&&session.user.id!==account)location.reload();
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue();else sync()});

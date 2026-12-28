@@ -31,7 +31,7 @@ export function branchViews(course,plan,select){
   const list=document.querySelector('#branches');
   const heading=document.querySelector('h1');
   host.append(tabs,tools,canvas,caption);
-  let mode=0,zoom=1,position=[],filtered=false,all=false;
+  let fit=false,mode=0,zoom=1,position=[],filtered=false,all=false;
   const roots=[build(course,course.lines.map((_,i)=>i)),build(course,plan.ids)];
   const folded=new Set();
   const labels=[t('Ходы','Moves'),t('Граф','Graph'),t('Частоты','Shares'),t('Список','Outline')];
@@ -41,6 +41,8 @@ export function branchViews(course,plan,select){
     list.hidden=heading.hidden=!!mode;
     canvas.hidden=caption.hidden=!mode;
     tools.hidden=mode!==1&&mode!==2;
+    canvas.classList.toggle('fitted',fit&&mode!==3);
+    toggle.textContent=all?t('Развилка','Fork'):t('Всё дерево','Full tree');
     canvas.replaceChildren();
     if(!mode)return;
     const root=roots[Number(filtered)];
@@ -76,6 +78,23 @@ export function branchViews(course,plan,select){
       const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
       const w=(Math.max(...nodes.map(n=>n.path.length))+1)*dx,h=leaves*dy;
       svg.setAttribute('viewBox',[0,0,w,h].join(' '));
+      if(fit){
+        stage.classList.add('overview');
+        zoom=Math.min(1,(canvas.clientWidth-6)/w,(canvas.clientHeight-6)/h);
+        caption.textContent=t('Нажмите на участок, чтобы приблизить его.','Select an area to zoom in.')+' · '+Math.round(zoom*100)+'%';
+        stage.tabIndex=0;
+        stage.setAttribute('role','button');
+        stage.ariaLabel=caption.textContent;
+        stage.onclick=e=>{
+          const rect=stage.getBoundingClientRect();
+          const x=(e.clientX-rect.left)/zoom,y=(e.clientY-rect.top)/zoom;
+          fit=false;zoom=1;draw();
+          canvas.scrollTo(x-canvas.clientWidth/2,y-canvas.clientHeight/2);
+        };
+        stage.onkeydown=e=>{
+          if(e.key==='Enter'||e.key===' '){e.preventDefault();fit=false;zoom=1;draw();canvas.querySelector('[aria-current]')?.focus()}
+        };
+      }
       svg.style.width=stage.style.width=w*zoom+'px';
       svg.style.height=stage.style.height=h*zoom+'px';
       stage.append(svg);
@@ -84,9 +103,20 @@ export function branchViews(course,plan,select){
         const x=node.path.length*dx,y=(node.parent.row+.5)*dy,z=(node.row+.5)*dy;
         edge.setAttribute('d',`M${x-dx/2} ${y} C${x} ${y} ${x} ${z} ${x+dx/2} ${z}`);
         edge.setAttribute('stroke-width',mode===2?Math.max(2,28*node.count/node.parent.count):2);
+        if(zoom<.45){
+          edge.setAttribute('vector-effect','non-scaling-stroke');
+          edge.setAttribute('stroke-width',mode===2?1+3*node.count/node.parent.count:1.15);
+          if(node===active||node.path.every((m,i)=>position[i]===m))edge.classList.add('trace');
+          const dot=document.createElementNS(svg.namespaceURI,'circle');
+          dot.setAttribute('cx',x+dx/2);
+          dot.setAttribute('cy',z);
+          dot.setAttribute('r',Math.min(16,1.55/zoom));
+          svg.append(dot);
+        }
         svg.append(edge);
       }
     }
+    if(fit){canvas.scrollTo(0,0);return}
     for(const n of nodes){
       const depth=n.path.length;
       const name=n.san||t('Начало','Start');
@@ -119,13 +149,17 @@ export function branchViews(course,plan,select){
     }
     if(target)canvas.scrollTo(target.offsetLeft-Math.min(canvas.clientWidth*.32,dx*.66),target.offsetTop-canvas.clientHeight/2);
   }
-  control(tools,'−',()=>{zoom=Math.max(.7,zoom-.15);draw()}).ariaLabel=t('Уменьшить','Zoom out');
-  control(tools,'+',()=>{zoom=Math.min(1.9,zoom+.15);draw()}).ariaLabel=t('Увеличить','Zoom in');
-  control(tools,t('К позиции','Center'),()=>{zoom=1;draw()});
+  control(tools,'−',()=>{if(zoom<=.55){fit=all=true}else zoom-=.15;draw()}).ariaLabel=t('Уменьшить','Zoom out');
+  control(tools,'+',()=>{fit=false;zoom=Math.max(.45,Math.min(1.9,zoom+.15));draw()}).ariaLabel=t('Увеличить','Zoom in');
+  control(tools,t('К позиции','Center'),()=>{fit=false;zoom=1;draw()});
   const toggle=control(tools,t('Всё дерево','Full tree'),()=>{
-    all=!all;
-    toggle.textContent=all?t('Развилка','Fork'):t('Всё дерево','Full tree');
+    all=!all;fit=all;if(!fit)zoom=1;
     draw();
   });
+  control(tools,t('Вписать','Fit'),()=>{
+    all=fit=true;draw();
+    canvas.scrollIntoView({block:'center'});
+  });
+  new ResizeObserver(()=>{if(fit&&mode>0&&mode!==3)draw()}).observe(canvas);
   return (path,limited)=>{position=path;filtered=limited;draw()};
 }

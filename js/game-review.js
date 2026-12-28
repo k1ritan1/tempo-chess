@@ -1,3 +1,4 @@
+import {keepFindings} from './game-drills.js';
 import {Chess} from '../vendor/chess.js';
 import {t} from './language.js';
 import {study} from './study.js';
@@ -16,7 +17,9 @@ export function parseGames(text,color,user=''){
     const result=h.Result;
     const outcome=result==='1/2-1/2'?'draw':['1-0','0-1'].includes(result)?
       ((result==='1-0')===(color==='white')?'win':'loss'):'unknown';
-    games.push({moves,outcome,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
+    const source=h.Link || (/^https:\/\/lichess\.org\/[a-zA-Z0-9]{8}/.test(h.Site)?h.Site:null);
+    const gameId=source || [h.Date,h.UTCTime,h.White,h.Black,game.history().join(' ')].join('|');
+    games.push({gameId,moves,outcome,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
     if(games.length===50)break;
   }
   return {games,skipped};
@@ -77,7 +80,7 @@ export function gameList(parent,games,color,signal){
   for(const [i,game] of games.entries()){
     const button=document.createElement('button');
     const panel=document.createElement('div');
-    button.textContent=[i+1,game.date,game.opponent,outcomes[game.outcome]].filter(v=>v&&!String(v).includes('?')).join(' · ');
+    button.textContent=[game.fresh?t('Новая','New'):null,i+1,game.date,game.opponent,outcomes[game.outcome]].filter(v=>v&&!String(v).includes('?')).join(' · ');
     button.onclick=async()=>{
       const buttons=[...parent.querySelectorAll('button')];
       buttons.forEach(b=>b.disabled=true);
@@ -90,6 +93,22 @@ export function gameList(parent,games,color,signal){
           link.textContent=m.before.split(' ')[5]+(m.color==='w'?'. ':'… ')+m.san+' → '+suggested+' · '+(mate?t('Мат в расчёте','Mate line'):'−'+(loss/100).toFixed(2));
           link.onclick=()=>study(m.before,color);
           panel.append(link);
+        }
+        if(findings.length){
+          const save=document.createElement('button');
+          save.className='save-findings';
+          save.textContent=t('Добавить в тактику на этом устройстве','Save to Tactics on this device')+' · '+findings.length;
+          save.onclick=()=>{
+            try{
+              const count=keepFindings(findings);
+              const link=document.createElement('a');
+              link.href='tactics.html?practice=games';
+              link.className='pill-btn';
+              link.textContent=t('Тренировать мои позиции','Practise my positions')+' · '+count+' →';
+              save.replaceWith(link);
+            }catch{save.textContent=t('Не удалось сохранить. Повторить','Could not save. Retry')}
+          };
+          panel.append(save);
         }
       }catch{panel.textContent=t('Движок недоступен. Повторите анализ.','Engine unavailable. Try again.')}
       finally{buttons.forEach(b=>b.disabled=false)}

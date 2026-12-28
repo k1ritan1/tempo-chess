@@ -9,6 +9,7 @@ require('./server.cjs')(async(baseURL)=>{
  const errors=[];
  p.on("pageerror",e=>errors.push(e.message));
  await p.goto("/");
+ await p.click(".practice-grid .primary-link");
  await p.waitForSelector("#depth-go");
  await p.fill('.plan-editor input[type=number]', '5');
  await p.selectOption('.plan-editor select',{index:1});
@@ -98,40 +99,40 @@ require('./server.cjs')(async(baseURL)=>{
  await mobile.evaluate(()=>localStorage.removeItem('tempo-language'));
  await mobile.close();
  await p.goto('/train.html?course=ponziani');
- await p.waitForSelector('cg-board piece');
+ await p.waitForSelector('cg-board piece',{state:"attached"});
  if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
  await p.click('.live-toggle');
  assert.match(await p.locator('#rates').innerText(),/В курсе · 3[1-9]/);
  assert.match(await p.locator('#rates').innerText(),/100%/);
  await p.click('.live-toggle');
- await p.click('#tools');
- await p.waitForSelector('#tools-panel .nav-row svg');
+
+ assert.equal(await p.locator('#tools,#tools-panel').count(),0);
  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async url=>window.copied=url}}));
  await p.click('#invite');
  await p.waitForSelector('#share-status:not(:empty)');
  assert.equal(await p.evaluate(()=>window.copied),baseURL+'/');
- await p.click('#dismiss-tools');
+
  await p.route('https://tablebase.lichess.ovh/**',route=>route.fulfill({json:{category:'win',moves:[{san:'Qg2'}]}}));
  await p.evaluate(async()=>{(await import('/js/study.js')).study('7k/8/8/8/8/8/4Q3/4K3 w - - 0 1','white')});
  await p.click('#syzygy');
  await p.waitForSelector('#outcome:text("Qg2")');
  await p.click('#exit');
  await p.goto('/quick.html?course=scandinavian');
- await p.waitForSelector('cg-board piece');
+ await p.waitForSelector('cg-board piece',{state:"attached"});
  await p.evaluate(async()=>{
  const c=await (await import('/js/courses.js')).loadCourse('scandinavian');
  (await import('/js/memory.js')).memory(c).record(0,2,'again');
  });
  await p.reload();
- await p.waitForSelector("cg-board piece");
+ await p.waitForSelector("cg-board piece",{state:"attached"});
  if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
- await p.click('#tools');
+
  await p.click('#progress');
  await p.click('.due-position');
  assert.ok(await p.locator('#mode-list [data-mode=practice].active').count());
  await p.waitForSelector('cg-board square.last-move');
  if(await p.locator('#depth-go').isVisible())await p.click('#depth-go');
- await p.click('#tools');
+
  await p.click('#tree');
  await p.waitForSelector('#branches button');
  await p.click('#branches button');
@@ -160,7 +161,7 @@ require('./server.cjs')(async(baseURL)=>{
  await p.click('#train');
  await p.waitForSelector('cg-board piece');
  await p.goto('/train.html?course=scandinavian&line=1');
- await p.click('#tools');
+
  await p.click('#tree');
  await p.waitForSelector('#branches button');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
@@ -207,7 +208,7 @@ require('./server.cjs')(async(baseURL)=>{
  await p.waitForSelector('#btn-next:disabled');
  await p.setViewportSize({width:1200,height:768});
  await p.goto('/train.html?course=scandinavian&line=1');
- await p.click('#tools');
+
  await p.click('#progress');
  assert.equal(await p.locator('.due-position').count(),2);
  await p.locator('.due-position').filter({hasText:'e4 d5'}).click();
@@ -228,6 +229,9 @@ require('./server.cjs')(async(baseURL)=>{
  await require("./google.cjs")(browser,baseURL);
  await require("./review.cjs")(browser,baseURL);
  await require("./usability.cjs")(browser,baseURL);
+ await require("./drills.cjs")(browser,baseURL);
+ await require("./layout.cjs")(browser,baseURL);
+ await require("./popularity.cjs")(browser,baseURL);
  console.log("OK");
  }finally{await browser.close()}
 }).catch(e=>{console.error(e);process.exitCode=1});

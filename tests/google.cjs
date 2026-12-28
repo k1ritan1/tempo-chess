@@ -17,7 +17,7 @@ module.exports=async function google(browser,baseURL){
  await p.route('**/rest/v1/tempo_progress**',r=>r.fulfill({json:[]}));
  await p.goto('/train.html?course=ponziani&line=2');
  await p.waitForFunction(()=>!!document.querySelector('#cloud')?.onclick);
- await p.click('#tools');await p.click('#cloud');
+ await p.goto('/?page=me');await p.click('a[href*="tool=cloud"]');
  await p.click('#google-login');
  await p.waitForFunction(()=>localStorage.getItem('tempo.active')==='test-google');
  assert.equal(auth.get('provider'),'google');

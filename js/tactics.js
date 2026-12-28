@@ -1,3 +1,7 @@
+import {showPage} from './tool-page.js';
+import {gameDrills} from './game-drills.js';
+import {continuation} from './tablebase.js';
+import {courses,title,courseDrills,queue,recordDrill,endingQueue,endings,recommend,history as drillHistory} from './drills.js';
 import {resizableBoard} from './board-size.js';
 import {t} from './language.js';
 import {profile as localStorage} from './profile.js';
@@ -22,6 +26,7 @@ startTimer();
 const buzz = k => { if (settings.haptics) haptic(k); };
 
 // ---------------------------------------------------------------- data + progress
+$('.tx-hero>p').textContent=t('Решайте задачи из своих дебютов, повторяйте ошибки и тренируйте окончания.','Practise your openings, revisit mistakes and solve endgames.');
 const DB=await fetch(new URL('../tactics/puzzles.json',import.meta.url)).then(r=>r.json()).catch(error=>{
   const retry=document.createElement('button');
   retry.className='btn';
@@ -130,8 +135,9 @@ function startPuzzle(id, opts) {
   setPrompt('');
   setActions([]);
   sync();
+  const puzzle=cur;
   setTimeout(() => {
-    if (cur?.id !== id) return;
+    if (cur!==puzzle) return;
     const m = playUci(cur.moves[0]);
     if (settings.haptics) haptic('move');
     sync();
@@ -147,6 +153,7 @@ function startPuzzle(id, opts) {
 }
 function onMove(orig, dest) {
   if (!cur || cur.done) return;
+  if(cur.drill)return cur.drill(orig,dest);
   const want = cur.moves[cur.ply];
   const test = new Chess(cur.chess.fen());
   let m;
@@ -158,13 +165,15 @@ function onMove(orig, dest) {
     playUci(uciOf(m)); buzz(m.captured ? 'capture' : 'move'); sync();
     if (cur.ply >= cur.moves.length) return finish(true);
     setPrompt('✓ Good — keep going', 'good');
-    setTimeout(() => { if (!cur || cur.done) return; playUci(cur.moves[cur.ply]); sync(); if (cur.ply >= cur.moves.length) finish(true); else setPrompt('Your move again.', 'info'); }, 450);
+    const puzzle=cur;
+    setTimeout(() => { if (cur!==puzzle || cur.done) return; playUci(cur.moves[cur.ply]); sync(); if (cur.ply >= cur.moves.length) finish(true); else setPrompt('Your move again.', 'info'); }, 450);
   } else {
     buzz('wrong');
     cur.failed = true;
     cg.set({ fen: test.fen(), lastMove: [orig, dest] });
     const wrap = $('#board-wrap'); wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
-    setTimeout(() => sync(), 400);
+    const puzzle=cur;
+    setTimeout(() => {if(cur===puzzle)sync()}, 400);
     const refute = P[cur.id][6]?.[uciOf(m)];
     setPrompt(refute ? (ownKind(cur.id) === 'positional' ? `✗ ${esc(m.san)} is the natural move, but it is weaker. A likely continuation: ${esc(refute)}. Try again.` : `✗ ${esc(m.san)} is the tempting move, and it fails: ${esc(refute)}. Try again.`) : `✗ ${esc(m.san)} isn't it. Try again — or take a hint.`, 'bad');
   }
@@ -443,6 +452,150 @@ function show(view) {
   if (view === 'play') requestAnimationFrame(() => cg.redrawAll());
   window.scrollTo(0, 0);
 }
+function suggestions(){
+  const pick=recommend(st.log,P,LESSON_BY_ID,THEME_IDS,st.rating);
+  const box=$('#suggestion');
+  box.hidden=!pick;
+  if(!pick)return;
+  box.querySelector('b').textContent=t('Сегодня · ','Today · ')+LESSON_BY_ID[pick.theme].name;
+  box.querySelector('small').textContent=t('Ошибок по теме за последние 50 задач: ','Misses in this theme over the last 50 puzzles: ')+pick.misses+'/'+pick.total;
+  box.querySelector('button').textContent=t('Тренировать','Practice')+' · '+pick.ids.length;
+  box.querySelector('button').onclick=()=>runSession('focus',pick.ids);
+}
+
+function setupDrills(){
+  const select=$('#drill-course');
+
+  for(const c of courses)select.add(new Option(title(c),c.id));
+  const last=localStorage.getItem('tempo:last');
+  if(courses.some(c=>c.id===last))select.value=last;
+  const start=$('#course-start');
+  const launch=$('#ending-start');
+  const reset=()=>{
+    start.textContent=t('Тактика дебюта','Opening tactics');
+    launch.textContent=t('Окончания','Endgames')+' · Syzygy';
+  };
+  reset();
+  start.disabled=launch.disabled=false;
+  select.setAttribute('aria-label',t('Дебют','Opening'));
+  start.onclick=async()=>{
+    start.disabled=select.disabled=launch.disabled=true;
+    start.textContent=t('Подбираем позиции…','Finding positions…');
+    try{
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const items=await courseDrills(select.value);
+      if(!items.length)return toast(t('Нет подходящих позиций. Выберите другой курс.','No matching positions. Try another course.'));
+      playDrills(queue(items).slice(0,8));
+    }catch{toast(t('Не удалось открыть курс','Could not load the course'))}
+    finally{start.disabled=select.disabled=launch.disabled=false;reset()}
+  };
+  launch.onclick=()=>playDrills(endingQueue());
+}
+function personalPractice(){
+  const button=$('#game-drills');
+  const saved=queue(gameDrills());
+  button.hidden=!saved.length;
+  if(!saved.length)return;
+  const data=drillHistory();
+  const due=saved.filter(item=>data[item.key]?.due<=Date.now());
+  const pending=[...due,...saved.filter(item=>!data[item.key])];
+  const batch=(pending.length?pending:saved).slice(0,8);
+  button.textContent=t('Мои партии','My games')+' · '+(pending.length?
+    t('К разбору','To practise')+' '+pending.length:t('Повторить','Review'))+' →';
+  button.onclick=()=>playDrills(batch);
+}
+
+function playDrills(items){
+  show('play');
+  session=null;
+  let index=0,score=0;
+  function nextItem(){
+    const item=items[index];
+    if(!item){
+      setPrompt(t('С первой попытки','First try')+' · '+score+'/'+items.length,'good');
+      setTag('');setNote('');
+      setActions([{label:t('К тактике','Back to tactics'),cls:'primary',onClick:home},
+        {label:t('Ещё раз','Again'),onClick:()=>playDrills(queue(items))}]);
+      return;
+    }
+    const chess=new Chess(item.fen);
+    const color=chess.turn()==='w'?'white':'black';
+    const options=chess.moves({verbose:true}).filter(m=>item.answers.includes(uciOf(m)));
+    const best=options.find(m=>uciOf(m)===item.answers[0])||options[0];
+    const side=color==='white'?t('Ход белых','White to move'):t('Ход чёрных','Black to move');
+    const target=item.engine?t('Найдите ход Stockfish на глубине 10.','Find the move Stockfish chose at depth 10.'):item.goal?t('Найдите ход, сохраняющий результат.','Find a move that preserves the result.'):t('Сыграйте ход из курса.','Play a move from the course.');
+    cur={id:'drill:'+index,chess,color,drill:move,moves:item.answers,ply:0};
+    setProgress(index,items.length);
+    setTag('<span class="tx-tag">'+esc(item.title)+'</span>');
+    setNote(esc(item.reply?t("Ответ","Reply")+" · "+item.reply+" · "+target:target));
+    setPrompt(side,'info');
+    sync();
+    let clean=true;
+    const actions=()=>setActions([
+      {label:t('Подсказка','Hint'),onClick:()=>{
+        clean=false;sync([{orig:best.from,dest:best.to,brush:'green'}]);
+      }},
+      {label:t('Решение','Solution'),onClick:()=>{clean=false;finishItem(best)}}
+    ]);
+    actions();
+    function move(from,to){
+      const legal=chess.moves({verbose:true}).filter(m=>m.from===from&&m.to===to);
+      if(!legal.length)return sync();
+      if(legal.length===1)return check(legal[0]);
+      cur.done=true;sync();
+      setPrompt(t('Выберите фигуру','Choose promotion'));
+      setActions(legal.map(m=>({label:esc(m.san),onClick:()=>{cur.done=false;check(m)}})));
+    }
+    function check(m){
+      if(item.answers.includes(uciOf(m)))return finishItem(m);
+      clean=false;buzz('wrong');sync();actions();
+      setPrompt(esc(m.san)+' · '+(item.engine?t('Движок выбрал другой ход. Попробуйте ещё.','The engine preferred a different move. Try again.'):item.goal?t('Результат ухудшается. Попробуйте ещё.','This worsens the result. Try again.'):t('Другой ход в курсе. Попробуйте ещё.','Outside this repertoire. Try again.')),'bad');
+    }
+    function finishItem(m){
+      chess.move(m.san);cur.done=true;sync();
+      if(clean)score++;
+      const progress=recordDrill(item,clean);
+      setPrompt(esc(m.san)+' · '+(clean?t('Верно','Correct'):t('На повторение','Saved for review')),clean?'good':'info');
+      const result=item.variations?.get(uciOf(m))||item;
+      if(result.title)setTag('<span class="tx-tag">'+esc(result.title)+'</span>');
+      const review=clean&&item.engine?'<br>'+esc(t('Повторить','Review')+' · '+new Date(progress.due).toLocaleDateString()):'';
+      setNote(esc(result.note)+review+(options.length>1?'<br>'+esc(t('Подходящие ходы','Accepted moves')+' · '+options.map(m=>m.san).join(', ')):''));
+      setActions([{label:index+1===items.length?t('Итоги','Results'):t('Дальше','Next'),cls:'primary',onClick:()=>{index++;nextItem()}},
+        item.goal&&!chess.isGameOver()&&{label:t('Продолжить с Syzygy','Play on with Syzygy'),onClick:async()=>{
+          const active=cur,requested=index;
+          const again={label:t('Дальше','Next'),onClick:()=>{index++;nextItem()}};
+          const previous=[...$('#tx-actions').children];
+          setActions([again]);
+          setPrompt(t('Ищу ответ…','Finding a reply…'),'info');
+          try{
+            const game=new Chess(chess.fen());
+            const next=await continuation(game,item.goal);
+            if(active!==cur||requested!==index)return;
+            if(next.terminal){
+              cur.chess=game;sync();
+              setPrompt(next.reply+' · '+t('Ничья','Draw'),'good');
+              return;
+            }
+            const later=items.findIndex((entry,i)=>i>index&&entry.key===next.fen);
+            if(later>=0)items.splice(later,1);
+            items.splice(index+1,0,{...item,...next,key:next.fen,note:t('Результат сохранён','Result preserved')});
+            index++;nextItem();
+          }catch{
+            if(active!==cur||requested!==index)return;
+            setPrompt(t('Нет связи с Syzygy. Повторите запрос или перейдите дальше.','Syzygy unavailable. Retry or go to the next exercise.'),'info');
+            $('#tx-actions').replaceChildren(...previous);
+          }
+        }},
+        result.theme&&THEME_IDS[result.theme]?.length&&{label:t('Ещё по теме','More like this'),onClick:()=>{
+          const ids=[...THEME_IDS[result.theme]].sort((a,b)=>Math.abs(ratingOf(a)-st.rating)-Math.abs(ratingOf(b)-st.rating));
+          runSession('focus',ids.slice(0,5));
+        }},
+        result.href&&{label:t('Открыть вариант','Open line'),onClick:()=>location.assign(result.href)}]);
+    }
+  }
+  nextItem();
+}
+
 function missedPractice() {
   const box = $('#missed');
   box.replaceChildren();
@@ -470,16 +623,20 @@ function missedPractice() {
   box.append(select,start);
 }
 function home() {
+  personalPractice();
   missedPractice();
+  suggestions();
+  const stats=drillHistory();
+  $('#ending-score').textContent=t('Решено без подсказок','Solved unaided')+' · '+endings.filter(item=>stats[item.key]?.ok).length+'/'+endings.length;
   session = null; cur = null; $('#tx-options').classList.add('hidden');
   const due = dueIds().length;
   const last = st.log.slice(-50); const acc = last.length ? Math.round(last.filter(r => r.ok).length / last.length * 100) : null;
   const today = st.log.filter(r => Date.now() - r.t < DAY && new Date(r.t).toDateString() === new Date().toDateString()).length;
-  $('#stats').innerHTML = `<div class="tstats"><div class="ttile"><small>Tactics rating</small><b>${st.rating}</b></div><div class="ttile"><small>Due reviews</small><b>${due}</b></div><div class="ttile"><small>Today</small><b>${today}</b></div></div>
-    <p class="tx-small" style="margin-top:8px">${acc !== null ? `Last ${last.length} puzzles: ${acc}% first-try accuracy.` : 'Start with a pattern below, or jump into mixed training.'} ${Object.keys(P).length.toLocaleString()} puzzles across ${Object.keys(SECTIONS).length} sections.</p>`;
-  $('#mixed-sub').textContent = due ? `${due} reviews due + new puzzles from every pattern, theme hidden` : 'New puzzles from every pattern, theme hidden — missed ones come back';
-  $('#wood-sub').textContent = st.wood ? `Cycle ${st.wood.cycle} · ${st.wood.idx}/${st.wood.set.length} done` : 'One fixed set of 120, solved again and again, faster each cycle';
-  $('#learned-count').textContent = `${Object.keys(st.learned).length}/${LESSONS.length} learned`;
+  $('#stats').innerHTML = `<div class="tstats"><div class="ttile"><small>${t('Рейтинг задач','Tactics rating')}</small><b>${st.rating}</b></div><div class="ttile"><small>${t('Повторить','Due reviews')}</small><b>${due}</b></div><div class="ttile"><small>Today</small><b>${today}</b></div></div>
+    <p class="tx-small" style="margin-top:8px">${acc!==null?t('С первой попытки','First try')+' · '+acc+'% · ':''}${Object.keys(P).length.toLocaleString()} ${t('задач','puzzles')}</p>`;
+  $('#mixed-sub').textContent=due?t('На повторение','Due for review')+' · '+due:t('Новые задачи без подсказки темы','New puzzles with hidden themes');
+  $('#wood-sub').textContent=st.wood?t('Цикл','Cycle')+' '+st.wood.cycle+' · '+st.wood.idx+'/'+st.wood.set.length:t('Повторяйте один набор из 120 задач','Repeat the same set of 120 puzzles');
+  $('#learned-count').textContent=Object.keys(st.learned).length+'/'+LESSONS.length+' '+t('изучено','learned');
   const tile = (l, sub) => {
     const m = mastery(l.id), r = st.themes[l.id];
     return `<button class="tx-pat ${st.learned[l.id] ? 'learned' : ''} ${l.kind}" data-t="${l.id}"><span class="ic">${l.icon}</span><b>${esc(l.name)}</b><small>${r ? `${Math.round(r.ok / r.tries * 100)}% · ${r.tries} solved` : sub}</small><span class="mbar"><i style="width:${m * 100}%"></i></span></button>`;
@@ -568,7 +725,9 @@ function openSheet(title, html, onMount) {
   root.innerHTML = `<dialog class="sheet-back" aria-labelledby="sheet-heading"><div class="sheet"><div class="grab"></div><header><h3 id="sheet-heading">${esc(title)}</h3><button class="x" aria-label="Close">✕</button></header><div class="content">${html}</div></div></dialog>`;
   const dialog=root.querySelector('dialog');
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  dialog.showModal();
+  if(title==='Woodpecker cycles')showPage(dialog,'wood');
+  else if(title==='How this works')showPage(dialog,'why',t('Как работает тактика','How tactics work'));
+  else showPage(dialog,'report',title);
   const close=()=>dialog.close();
   root.querySelector('.x').onclick = close;
   root.querySelector('.sheet-back').onclick = e => { if (e.target.classList.contains('sheet-back')) close(); };
@@ -585,9 +744,19 @@ function why() {
   </div>`);
 }
 
-document.querySelectorAll('.tx-mode').forEach(b => b.onclick = () => { buzz('tap'); ({ mixed, woodpecker, spot, why })[b.dataset.go](); });
+document.querySelectorAll('.tx-mode[data-go]').forEach(b => b.onclick = () => { buzz('tap'); ({ mixed, woodpecker, spot, why })[b.dataset.go](); });
 $('#play-back').onclick = () => { if (session && session.results.length && !confirm('Leave this session? Your progress so far is saved.')) return; home(); };
+setupDrills();
 home();
+if(new URLSearchParams(location.search).get('practice')==='games'&&!$('#game-drills').hidden)$('#game-drills').click();
 $('#stats').ariaBusy='false';
-document.querySelectorAll('.tx-mode').forEach(b=>b.disabled=false);
-window.__txCur = () => cur && { id: cur.id, ply: cur.ply, moves: cur.moves, color: cur.color, done: cur.done, wrong: Object.keys(P[cur.id][6] || {})[0] };  // read-only hook for automated tests
+document.querySelectorAll('.tx-mode[data-go]').forEach(b=>b.disabled=false);
+window.__txCur = () => cur && { id: cur.id, ply: cur.ply, moves: cur.moves, color: cur.color, done: cur.done, wrong: Object.keys(P[cur.id]?.[6] || {})[0] };  // read-only hook for automated tests
+
+const tool=new URLSearchParams(location.search).get('tool');
+if(tool==='wood'){
+ if(st.wood)openWoodSheet();
+ else woodpecker();
+}
+if(tool==='why')why();
+if(tool==='report'&&OWN?.overall)report();

@@ -1,3 +1,4 @@
+import {showPage} from './tool-page.js';
 import {english} from './language.js';
 import { MASTERS } from "./courses.js";
 import { getCustomCourses } from "./store.js";
@@ -39,7 +40,7 @@ export function selector(button, current, choose) {
     side = "";
     el("filter").value = "";
     showChoices();
-    el("openings").showModal();
+    showPage(el('openings'),'course-title');
     el("filter").focus();
   };
   el("filter").oninput = showChoices;

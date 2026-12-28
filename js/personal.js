@@ -5,8 +5,9 @@ import {t,english,lang} from './language.js';
 import {profile} from './profile.js';
 import {getProgress} from './store.js';
 
-export function personal(){
-  const dialog=document.createElement('dialog');
+export function personal(container){
+  const inline=container instanceof Element;
+  const dialog=document.createElement(inline?'section':'dialog');
   dialog.className='plan-dialog personal';
   function add(parent,tag,text){
     const node=document.createElement(tag);
@@ -56,6 +57,7 @@ export function personal(){
     add(a,'span',(!english&&names[c.id])||c.title);
     add(a,'small',accuracy(stats.correct,stats.total)+' · '+t('Повторить','Due')+' '+due);
   }
+  if(inline){head.remove();container.append(dialog);return}
   document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();
   dialog.showModal();

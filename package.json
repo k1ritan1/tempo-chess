@@ -10,6 +10,8 @@
   },
   "scripts": {
     "test": "node tests/browser.cjs",
+    "test:workspace": "node tests/workspace.cjs",
+    "build:rail": "esbuild tools/rail.js --bundle --format=esm --minify --outfile=vendor/rail.js",
     "build:nav": "esbuild tools/navigation.js --bundle --format=esm --minify --outfile=vendor/navigation.js"
   },
   "devDependencies": {

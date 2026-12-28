@@ -32,8 +32,9 @@ export function resizableBoard(wrap) {
     wrap.style.width = '';
     base = wrap.getBoundingClientRect().width;
     min = Math.min(100,Math.max(60,Math.ceil(24000/base)));
-    const room = wrap.closest('.tr') ? Math.min(innerWidth-510,innerHeight-82)
-      : Math.min(740,innerWidth-465,innerHeight-125);
+    const available=innerWidth-parseFloat(getComputedStyle(document.body).paddingLeft);
+    const room = wrap.closest('.tr') ? Math.min(available-510,innerHeight-82)
+      : Math.min(740,available-465,innerHeight-125);
     max = innerWidth>=900 && innerHeight>680 ? Math.max(100,Math.floor(room/base*100)) : 100;
     apply(read(),false);
   }

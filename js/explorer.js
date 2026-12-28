@@ -1,3 +1,4 @@
+import {showPage} from './tool-page.js';
 import { lang, t } from "./language.js";
 // The token never enters the training store, Supabase or SQLite.
 const secretKey = "lichess-explorer-token";
@@ -29,6 +30,27 @@ function showCourseMoves(fen,results){
     item.append(san+' ',rate);
     results.append(item);
   }
+}
+// Keep each SAN and percentage together. The remaining moves expand in place.
+function groupMoves(results){
+  if(results.id!=='rates')return;
+  const count=matchMedia('(max-width: 480px)').matches?2:3;
+  const extra=[...results.children].slice(count+1);
+  if(!extra.length)return;
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='more-rates';
+  // Space should activate this control without playing the lesson move.
+  button.onkeydown=e=>{if(e.code==='Space')e.stopPropagation()};
+  function expand(open){
+    for(const move of extra)move.hidden=!open;
+    button.setAttribute('aria-expanded',String(open));
+    button.textContent=open?t('Свернуть','Less'):'+'+extra.length;
+    button.setAttribute('aria-label',open?t('Свернуть частоты','Collapse frequencies'):t('Ещё ходов: ','More moves: ')+extra.length);
+  }
+  button.onclick=()=>expand(button.getAttribute('aria-expanded')!=='true');
+  results.append(button);
+  expand(false);
 }
 let running = false,
   nextAllowed = 0,
@@ -157,7 +179,7 @@ function settings() {
   };
   form.querySelector("#forget").onclick = () =>
     token ? save("") : dialog.close();
-  dialog.showModal();
+  showPage(dialog,'explorer');
 }
 function setEnabled(value) {
   enabled = value;
@@ -207,7 +229,8 @@ export function explorer(root, results) {
       if (!enabled) return showBadge(board);
       if(!token){
         showBadge(board);
-        return showCourseMoves(this.fen,results);
+        showCourseMoves(this.fen,results);
+        return groupMoves(results);
       }
       let value;
       const data = cache.get(cacheKey(this.fen));
@@ -249,6 +272,7 @@ export function explorer(root, results) {
         item.append(value);
         results.append(item);
       }
+      groupMoves(results);
     },
   };
   panels.add(panel);

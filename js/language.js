@@ -3,7 +3,12 @@ export const lang = english ? "en" : "ru";
 export const t = (ru, en) => (english ? en : ru);
 document.documentElement.lang = lang;
 
-const pairs = `Сначала изучите вариант|Learn a line first
+const pairs = `Графит|Graphite
+Начать →|Start →
+Циклы «Дятел»|Woodpecker cycles
+Загрузка урока…|Loading lesson…
+Загрузка курсов…|Loading courses…
+Сначала изучите вариант|Learn a line first
 Поиск дебютов|Search openings...
 Выбор линии|Select Line
 Помощь|Help

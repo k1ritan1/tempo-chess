@@ -187,29 +187,6 @@
 .explorer-settings label:has(input) {
   justify-content: flex-start;
 }
-#tools-panel > a,
-#tools-panel > button {
-  display: block;
-  text-decoration: none;
-  color: inherit;
-  text-align: left;
-  font-size: 15px;
-  background: transparent;
-  width: 100%;
-  padding: 9px;
-  border-radius: 8px;
-}
-#tools-panel > button[hidden],
-#tools-panel > a[hidden] {
-  display: none;
-}
-#tools-panel > a:hover,
-#tools-panel > button:hover {
-  background: #343947;
-}
-#tools-panel .presets button {
-  flex: none;
-}
 #course-title {
   text-align: left;
   cursor: pointer;
@@ -340,9 +317,6 @@
 #rates {
   mask-image: linear-gradient(90deg, black 96%, transparent);
 }
-.trainer-page #tools-panel [hidden] {
-  display: none;
-}
 .cg-wrap[data-frequency]::after {
   content: attr(data-frequency);
   position: absolute;
@@ -458,3 +432,8 @@
  .study #status {font-weight:650;color:var(--text)}
  .study .presets {flex-wrap:wrap}
 }
+.plan-editor .rankings summary b {text-align:right}
+.plan-editor .rankings summary small {display:block;color:var(--muted);font-size:12px;font-weight:500}
+.plan-editor .presets:not(:last-child) {flex-wrap:wrap}
+.plan-editor .presets:not(:last-child) button {flex:1 0 auto;font-size:13px;min-height:36px;padding:6px}
+.plan-editor label select {min-width:0}

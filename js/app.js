@@ -1,6 +1,6 @@
 import {resizableBoard} from './board-size.js';
 import {finishPlan,tacticalNote} from './theory.js';
-import {personal} from './personal.js';
+import {showPage} from './tool-page.js';
 import {profile as localStorage} from './profile.js';
 import {english,t,lang,resumeOnSwitch} from './language.js';
 import {selector} from './selector.js';
@@ -29,6 +29,7 @@ const isPhone = () => matchMedia('(max-width: 899px)').matches;
 
 // ---------------------------------------------------------------- setup
 const params = new URLSearchParams(location.search);
+const tool=['study','story','progress','games','plan','mode-pick','btn-settings','cloud','keys','time-pill','course-title','explorer','go-help'].find(id=>id===params.get('tool'));
 const courseId = params.get('course') || 'italian';
 let course;
 try { course = await loadCourse(courseId); }
@@ -49,29 +50,20 @@ if (!english && names[courseId] && course.section === 'masters') {
   if (courseId === 'italian') course.intro = 'В итальянской партии белые выводят слона на c4 и атакуют поле f7. Следите за ответом чёрных — от него зависит план игры.';
   course.notes = { ...course.notes, ...tips };
 }
-$('.brand').href = 'library.html';
+$('.brand').href = './';
 localStorage.setItem('tempo:last',courseId);
 selector($('#course-title'),()=>courseId,id=>location.assign('train.html?course='+encodeURIComponent(id)));
 const live=explorer($('#live-controls'),$('#rates'));
-const tools=$('#tools-panel');
-for(const item of [$('#stats-head'),$('#personal')]){
-  item.textContent=t('Моя статистика','My statistics');
-  item.onclick=personal;
-}
-$('#account-head').onclick=()=>$('#cloud').click();
-$('#account-head').textContent=t('Войти','Sign in');
-$('#nav-title').textContent=t('Меню','Menu');
-$('#nav-practice').textContent=t('Тренировка','Training');
-$('#nav-course').textContent=t('Курсы и разбор','Courses and analysis');
-$('#nav-extra').textContent=t('Дополнительно','More');
-$('#library').textContent=t('Библиотека','Library');
-$('#dismiss-tools').ariaLabel=t('Закрыть','Close');
+$('#personal').textContent=t('Статистика','Statistics');
+$('#progress').textContent=t('Повторение','Review');
+$('#games').textContent=t('Партии','Games');
+$('#story').textContent=t('Идеи','Ideas');
 $('#invite').textContent=t('Поделиться сайтом','Share website');
 $('#invite').onclick=async()=>{
   const url=new URL('./',location.href).href;
   const status=$('#share-status');
   if(navigator.share){
-    try{await navigator.share({title:'Tempo',url});tools.close();return}
+    try{await navigator.share({title:'Tempo',url});return}
     catch(error){if(error.name==='AbortError')return}
   }
   try{
@@ -80,12 +72,6 @@ $('#invite').onclick=async()=>{
   }catch{status.textContent=url}
   status.scrollIntoView({block:'nearest'});
 };
-$('#tools').onclick=()=>{
-  $('#share-status').textContent='';
-  $('#review').textContent=t('Повторить позиции · ','Due positions · ')+deck.pending(plan.ids).length;
-  tools.showModal();
-};
-tools.addEventListener('click',e=>{if(e.target.closest('button:not(#invite),a'))tools.close()},true);
 function reviewNext(){
   const entry=deck.pending(plan.ids)[0];
   if(!entry)return $('#progress').click();
@@ -93,8 +79,6 @@ function reviewNext(){
   S.mode='practice';
   startLine(entry[1].index,{startPly:entry[1].ply,positionOnly:true});
 }
-$('#review').onclick=reviewNext;
-$('#review').hidden=course.section==='personal';
 story(course);
 $('#games').onclick=()=>leaks(course,deck,path=>{
   stopTimer();
@@ -1033,9 +1017,11 @@ function openSheet(title, html, onMount, opts = {}) {
     ${title !== null ? `<header><h3>${esc(title)}</h3>${opts.headExtra || ''}<button class="x" aria-label="Close">${X_SVG}</button></header>` : ''}
     <div class="content">${html}</div></div></dialog>`;
   const dialog=root.querySelector('dialog');
-  const close=()=>{dialog.close();dialog.remove();opts.onClose?.()};
+  const close=()=>dialog.close();
+  dialog.addEventListener('close',()=>{dialog.remove();opts.onClose?.()},{once:true});
   dialog.oncancel=e=>{e.preventDefault();if(!opts.modal)close()};
-  dialog.showModal();
+  const route=title==='Study time'?'time-pill':title==='Help'?'go-help':'btn-settings';
+  showPage(dialog,route,title);
   root.querySelector('.x')?.addEventListener('click', close);
   root.querySelector('.sheet-back').onclick = e => { if (e.target.classList.contains('sheet-back') && !opts.modal) close(); };
   // swipe down to close
@@ -1151,7 +1137,7 @@ function openSettings() {
     pickSw('board', 'board'); pickSw('pieces', 'pieces'); pickSw('size', 'textSize');
     mountBoardSize(box.querySelector('#board-size'));
     box.querySelector('#go-lines').onclick = () => { close(); openLinePopover($('#line-pick')); };
-    box.querySelector('#go-help').onclick = () => { close(); openHelp(); };
+    box.querySelector('#go-help').onclick = () => { location.assign('index.html?page=help'); };
     box.querySelector('#go-depth').onclick = () => { close(); openDepthSheet(false); };
     box.querySelector('#share-pos').onclick = () => {
       const url = new URL("train.html",location.href);
@@ -1186,17 +1172,16 @@ function openSettings() {
 }
 
 function openHelp() {
-  openSheet('Help', `<div class="help">
-    <h4> Learn</h4><p>The coach explains each move and marks it with an arrow; you play it on the board. Finishing a line "discovers" it.</p>
-    <h4> Practice</h4><p>${t('FSRS назначает дату для каждого хода. Ошибки сразу доступны в разделе «Мой прогресс».','FSRS schedules each move individually. Mistakes are immediately available under My progress.')}</p>
-    <h4> Drill</h4><p>Quizlet-style rounds of ~8 of your weakest lines. Get a line right and it's mastered; miss it and it comes back a couple of lines later and must be played clean twice. Finish the round when every line is mastered. Your progress in a round is saved.</p>
-    <h4> Time</h4><p>A 3 минуты — one point per correct move, wrong moves cost 5 seconds.</p>
-    <h4> Puzzles</h4><p>Drop into the middle of a line and find the repertoire move. Your puzzle rating moves like Elo.</p>
-    <h4> Arena</h4><p>Any line in your training depth, Без подсказок. Get through the opening perfectly to win rating.</p>
-    <h4>Controls</h4><ul><li>Drag or tap pieces to move.</li><li>‹ › step back and forward through the moves played (or <b>←</b> <b>→</b>).</li><li> Hint (or <b>H</b>) shows the move.</li></ul>
-    <h4>Your data</h4><p>Progress is saved in this browser only. Nothing is sent anywhere.</p>
-    <h4>About</h4><p>OpenReps is free and open source. Board by chessground, rules by chess.js, evaluation by Stockfish. Coach notes are original to this project.</p>
-  </div>`);
+  const rows=[
+    [t('Урок','Guided'),t('Следуйте стрелке. Перетащите фигуру или нажмите на два поля.','Follow the arrow. Drag the piece or tap the two squares.')],
+    [t('По памяти','Practice'),t('FSRS планирует повторение каждого хода. Ошибки можно повторить сразу.','FSRS schedules each move. Missed moves are ready for immediate review.')],
+    [t('Закрепление','Drill'),t('Повторяйте самые трудные линии без ошибок.','Repeat your weakest lines until you can play them cleanly.')],
+    [t('Спринт','Sprint'),t('Три минуты. Верный ход приносит очко, ошибка отнимает пять секунд.','Three minutes. Correct moves earn a point. Errors cost five seconds.')],
+    [t('Задачи','Puzzles'),t('Найдите ход из курса в середине варианта.','Find the repertoire move midway through a variation.')],
+    [t('Экзамен','Exam'),t('Сыграйте случайный вариант из плана без подсказок.','Play a random line in your plan without hints.')],
+    [t('Прогресс','Progress'),t('Гостевой прогресс хранится на устройстве. Войдите в аккаунт для синхронизации.','Guest progress stays on this device. Sign in to sync across devices.')]
+  ];
+  openSheet('Help', '<div class="help">'+rows.map(([label,body])=>'<h4>'+label+'</h4><p>'+body+'</p>').join('')+'</div>');
 }
 
 $('#btn-settings').onclick = () => { buzz('tap'); openSettings(); };
@@ -1255,7 +1240,10 @@ if(resume?.courseId===courseId && lines[resume.index]?.moves.length>resume.ply){
   switchMode(params.get('mode'));
 } else {
   setCoach('', `<p>${esc(course.intro)}</p>`);
-  if (!prog.depthChosen && course.tiers.length > 1) {
+  if(tool){
+    resetBoardIdle();
+    setActions([{label:t('Начать урок','Start lesson'),cls:'primary',onClick:()=>location.assign('train.html?course='+encodeURIComponent(courseId))}]);
+  }else if (!prog.depthChosen && course.tiers.length > 1) {
     resetBoardIdle();
     setPrompt(`Сделайте первый ход`, 'info');
     openDepthSheet(true);
@@ -1263,3 +1251,16 @@ if(resume?.courseId===courseId && lines[resume.index]?.moves.length>resume.ply){
 }
 
 $('#study').onclick=()=>study(S.view===null?S.chess.fen():fenAt(lines[S.lineIdx].moves,S.view),OUR==='w'?'white':'black');
+
+$('#board-wrap').ariaBusy='false';
+$('#lesson-loading').remove();
+$('.tr-panel').inert=false;
+if(tool){
+  if(tool==='cloud')await import('./cloud.js');
+  const target=tool==='explorer'?$('#live-controls .live-settings'):document.getElementById(tool);
+  if(tool==='go-help')openHelp();
+  else if(target.hidden || (tool==='cloud' && (!target.onclick || target.textContent===t('Нет связи с облаком','Cloud offline')))){
+   setPrompt(tool==='cloud'?t('Нет связи с облаком','Cloud offline'):t('В этом курсе нет плана игры','This course has no game plan'),'info');
+  }
+  else target.click();
+}

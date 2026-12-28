@@ -1,7 +1,65 @@
+import {showPage} from './tool-page.js';
 import { t, lang } from "./language.js";
 import * as masters from "./frequency.js";
 
 import * as club from './lichess-frequency.js';
+
+function moveAt(moves,depth){
+  return Math.ceil(depth/2)+(depth%2?'.':'...')+moves[depth-1];
+}
+
+// Each frontier entry represents a distinct, observed sequence of moves.
+// Follow its most frequent continuation and put the siblings back into
+// contention with the other branches. Never add a parent count to a child.
+function rankBranches(scores,lines,start){
+  const root={children:new Map()};
+  const remaining=new Set(scores.map((_,i)=>i));
+  for(const [id,score] of scores.entries()){
+    let node=root;
+    for(const [offset,count] of score.counts.entries()){
+      const depth=start+offset;
+      const key=offset?lines[id].moves[depth-1]:lines[id].moves.slice(0,start).join(' ');
+      const san=key.replace(/[+#]/g,'');
+      if(!node.children.has(san))node.children.set(san,{depth,count,children:new Map(),ids:[]});
+      node=node.children.get(san);
+      node.ids.push(id);
+    }
+  }
+  // A common opening stem cannot distinguish the variations.
+  let stem=root;
+  while(stem.children.size===1){
+    const child=stem.children.values().next().value;
+    if(child.ids.length!==scores.length||!child.children.size)break;
+    stem=child;
+  }
+  const frontier=[...stem.children.values()];
+  const ranked=[];
+  function take(nodes){
+    let best=0;
+    for(let i=1;i<nodes.length;i++){
+      const a=nodes[i],b=nodes[best];
+      if(a.count>b.count||a.count===b.count&&a.ids[0]<b.ids[0])best=i;
+    }
+    return nodes.splice(best,1)[0];
+  }
+  while(frontier.length){
+    const branch=take(frontier);
+    let node=branch;
+    while(node.children.size){
+      const children=[...node.children.values()];
+      node=take(children);
+      frontier.push(...children);
+    }
+    const id=node.ids.find(i=>scores[i].exact)??node.ids[0];
+    scores[id].branch={depth:branch.depth,count:branch.count};
+    ranked.push(id);
+    remaining.delete(id);
+  }
+  // No evidence beyond a prefix already represented, or no evidence at all.
+  const rest=[...remaining].sort((a,b)=>(scores[b].count||0)-(scores[a].count||0)||
+    scores[b].depth-scores[a].depth||a-b);
+  return ranked.concat(rest);
+}
 
 export function makePlan(course, progress) {
   const source=progress.source==='twic'?masters:club;
@@ -19,8 +77,8 @@ export function makePlan(course, progress) {
     const depth=counts.length?counts.length+start-1:0;
     const exact=depth===moves.length && depth>0;
     const count=counts.at(-1);
-    const label=exact?count.toLocaleString(lang)+t(' партий',' games'):
-      depth?t('До ','Through ')+Math.ceil(depth/2)+(depth%2?'.':'...')+moves[depth-1]+' · '+count:
+    const label=exact?t('Весь вариант','Full line')+' · '+count.toLocaleString(lang):
+      depth?t('До ','Through ')+moveAt(moves,depth)+' · '+count.toLocaleString(lang):
       t('Нет данных','No data');
     return {counts,count,exact,depth,label};
   });
@@ -34,12 +92,7 @@ export function makePlan(course, progress) {
     progress.limit ||
       (course.tiers[progress.depth]?.count || all.length),
   );
-  const ranked=all.slice().sort((a,b)=>{
-    const x=scores[a],y=scores[b];
-    return Number(y.exact)-Number(x.exact) ||
-      (x.exact?y.count-x.count:y.depth-x.depth) ||
-      (y.count||0)-(x.count||0) || a-b;
-  });
+  const ranked=rankBranches(scores,course.lines,start);
   const order = popular
     ? ranked
     : progress.limit
@@ -117,15 +170,16 @@ export function configure(course, plan, apply, first = false) {
     sample.parentElement.hidden=!sort.selectedIndex;
     list.replaceChildren();
     form.querySelector("p").textContent=sort.selectedIndex
-      ? t('Сначала полные совпадения по числу партий. Затем частичные по длине совпадения. Указан последний подтверждённый ход.','Full lines by game count first, then partial matches by depth. The last confirmed move is shown.')+
+      ? t('Сначала частые ветви. После общего начала сравниваем новые продолжения. Числа до указанного хода не складываются.','Common branches first. After a shared start, only new continuations compete. Counts through each move overlap. Don’t add them.')+
         ' '+plan.games.toLocaleString(lang)+t(' партий.',' games.')+(plan.source==='twic'?t(' До 24 полуходов.',' Up to 24 plies.'):'')
       :plan.available?'':t('Нет статистики для этого курса.','No data for this course.');
     if(!sort.selectedIndex)return;
     let group;
     const preview=makePlan(course,{popular:true,limit:+slider.value,source:sample.value,planVersion:2});
     for(const [rank,id] of preview.ids.entries()){
-      const {counts,exact,depth,label}=plan.scores[id];
-      const section=exact?t('Весь вариант','Full line'):depth?t('Только начало','Partial matches'):t('Без статистики','Unranked');
+      const {counts,exact,depth,label,branch}=preview.scores[id];
+      const moves=course.lines[id].moves;
+      const section=branch?t('Частота ветвей','Branch frequency'):depth?t('Общее начало уже учтено','Shared start already covered'):t('Без статистики','Unranked');
       if(section!==group){
         const h=document.createElement('h3');
         h.textContent=group=section;
@@ -136,7 +190,9 @@ export function configure(course, plan, apply, first = false) {
       const title=document.createElement('span');
       title.textContent=(rank+1)+'. №'+(id+1)+' ▾';
       const score=document.createElement('b');
-      score.textContent=label;
+      score.textContent=branch?
+        (exact&&branch.depth===depth?t('Весь вариант','Full line'):t('До ','Through ')+moveAt(moves,branch.depth))+' · '+branch.count.toLocaleString(lang):
+        depth&&!exact?t('До ','Through ')+moveAt(moves,depth):label;
       summary.append(title,score);
       const path=document.createElement('p');
       course.lines[id].moves.forEach((san,i)=>{
@@ -145,7 +201,18 @@ export function configure(course, plan, apply, first = false) {
         if(i>=plan.start-1&&i<depth)move.title=String(counts[i-plan.start+1]);
         path.append(move);
       });
-      row.append(summary,path);
+      const evidence=document.createElement('p');
+      evidence.textContent=label;
+      if(depth&&!exact)evidence.textContent+=t(' · только начало, частота полного варианта неизвестна',' · prefix only, full line frequency unknown');
+      // Show how many games reached the learner's reply within this branch.
+      const side=course.lines[id].color||course.color;
+      if(branch&&branch.depth<depth&&branch.depth%2===(side==='white'?0:1)){
+        const next=branch.depth+1;
+        const reply=document.createElement('small');
+        reply.textContent=t('До ','Through ')+moveAt(moves,next)+' · '+counts[next-preview.start].toLocaleString(lang);
+        score.append(reply);
+      }
+      row.append(summary,evidence,path);
       list.append(row);
     }
   }
@@ -177,7 +244,7 @@ export function configure(course, plan, apply, first = false) {
     dialog.close();
     apply(Number(number.value), !!sort.selectedIndex,sample.value);
   };
-  dialog.showModal();
+  showPage(dialog,'plan',null,first);
 }
 
 export function shortcuts(actions) {
@@ -203,7 +270,7 @@ export function shortcuts(actions) {
   close.onclick = () => help.close();
   help.append(close);
   document.body.append(help);
-  document.querySelector("#keys").onclick = () => help.showModal();
+  document.querySelector("#keys").onclick = () => showPage(help,'keys');
   document.addEventListener("keydown", (e) => {
     if (
       e.ctrlKey ||

@@ -17,7 +17,7 @@ export const DEFAULT_SETTINGS = {
   arrows: 'notes',      // off | notes | always
   evalBar: false,
   premove: true,
-  board: 'default',     // default | lichess | green | blue | darkblue
+  board: 'graphite',     // default | lichess | green | blue | darkblue
   pieces: 'staunty',    // cburnett | staunty
   textSize: 'default',  // default | large | xl
   confetti: true,

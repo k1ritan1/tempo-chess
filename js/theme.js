@@ -1,5 +1,6 @@
 // Board colours and piece sets.
 export const BOARDS = {
+  graphite: ['#d0ccc2', '#827e78', 'Graphite'],
   default: ['#ecd8b4', '#c6a174', 'Default'],
   lichess: ['#f0d9b5', '#b58863', 'Lichess'],
   green: ['#eeeed2', '#769656', 'Green'],

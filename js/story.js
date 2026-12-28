@@ -1,3 +1,4 @@
+import {showPage} from './tool-page.js';
 import { english, t } from "./language.js";
 import { Chess } from "../vendor/chess.js";
 import { Chessground } from "../vendor/chessground.min.js";
@@ -165,7 +166,7 @@ export function story(course) {
     dialog.innerHTML =
       '<div class="presets"><h2>План игры</h2><button>Закрыть</button></div><div id="sandbox"></div><p></p><div class="presets answers"></div>';
     document.body.append(dialog);
-    dialog.showModal();
+    showPage(dialog,'story');
     const game = new Chess();
     const board = Chessground(dialog.querySelector("#sandbox"), {
       orientation: course.color,

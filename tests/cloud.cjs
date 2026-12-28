@@ -51,11 +51,11 @@ module.exports=async function checkCloud(browser,baseURL){
    const data=JSON.parse(localStorage.getItem('player/test/tempo:ponziani'));
    return Object.values(data.cards).some(v=>v.ply===40)&&saved.lines[0].moves.join(' ')===line.moves.join(' ');
  }));
- await phone.click('#tools');await phone.click('#personal');
+ await phone.goto('/index.html?page=progress');
  assert.equal(await phone.locator('.week div').count(),7);
- await phone.click('.personal button');
- await phone.click('#tools');await phone.click('#cloud');await phone.click('#out');
- await phone.waitForFunction(()=>!localStorage.getItem('tempo.active'));
+ await phone.click('.rail-me');
+ await phone.click('a[href*="tool=cloud"]');await phone.click('#out');
+ await phone.waitForFunction(()=>!location.search&&!localStorage.getItem('tempo.active')&&document.querySelector('#board-wrap')?.ariaBusy==='false');
  assert.equal(await phone.evaluate(()=>localStorage.getItem('tempo:ponziani')),null);
  await phone.context().close();await desktop.context().close();
 };

@@ -19,25 +19,34 @@
 <header class="site-head">
     <a class="brand" href="./"><span class="logo"></span>Темп</a>
     <div class="head-progress"><div class="pbar"><i id="pbar-desk"></i></div></div>
-    <button id="stats-head"></button>
-    <button id="account-head"></button>
+    <button id="invite"></button><output id="share-status"></output>
+    <button id="keys">Горячие клавиши</button>
+    <a id="personal" href="index.html?page=progress"></a>
+    <button id="cloud">Войти</button>
     <a class="pill-btn" href="library.html">Библиотека</a>
   </header>
 
   <main class="tr">
     <div class="tr-board">
       <div class="evalbar hidden" id="evalbar"><div class="fill"></div><span class="num"></span></div>
-      <div class="board-wrap" id="board-wrap"><div id="board"></div></div>
+      <div class="board-wrap" id="board-wrap" aria-busy="true"><div id="board"></div>
+        <span id="lesson-loading" role="status">Загрузка урока…</span>
+      </div>
     </div>
 
-    <section class="tr-panel">
+    <section class="tr-panel" inert>
       <div class="tr-head">
         <button class="mode-pick" id="mode-pick" aria-haspopup="true"><span class="ic" id="mode-ic"></span><span id="mode-name">Learn</span></button>
         <button class="course-name" id="course-title" aria-haspopup="dialog"></button>
         <button class="time-pill" id="time-pill" title="Время занятий за сегодня"><span class="dot"></span><span id="time-today">0:00</span></button>
         <button class="line-pick" id="line-pick" aria-haspopup="true"><span id="line-num">#1</span> <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
-      <div class="plan-tools"><button id="plan"></button><button id="study">Разбор</button><div id="live-controls" class="live-controls"></div><button id="tools">Ещё</button></div>
+      <div class="plan-tools"><button id="plan"></button><button id="study">Разбор</button><div id="live-controls" class="live-controls"></div><a id="home-link" href="./">♞</a></div>
+      <div class="course-links">
+        <a id="tree"></a><button id="story">План игры</button>
+        <button id="progress">Мой прогресс</button><button id="games">Мои партии</button>
+        <a href="index.html?page=help" id="guide-link"></a>
+      </div>
       <div id="rates" class="frequencies" hidden></div><div class="tr-sub">
         <a class="back" href="library.html" aria-label="К курсам"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></a>
         <div class="pbar"><i id="pbar"></i></div>
@@ -48,7 +57,7 @@
         <div class="bubble" id="bubble">
           <div class="timer-row hidden" id="timer-box"><span class="timer" id="timer">3:00</span><span class="tscore" id="timer-score">0</span></div>
           <div class="note" id="coach-text"></div>
-          <div class="prompt" id="prompt"></div>
+          <div class="prompt" id="prompt" aria-live="polite"></div>
           <div class="bubble-actions" id="actions"></div>
         </div>
       </div>
@@ -84,28 +93,12 @@
         </div>
         <div id="choices"></div>
       </dialog>
-  <dialog id="tools-panel" aria-labelledby="nav-title" class="plan-dialog">
-    <div class="nav-head"><h2 id="nav-title"></h2><button id="dismiss-tools">×</button></div>
-    <section><h3 id="nav-practice"></h3>
-      <button id="review"></button>
-      <a id="tactics" href="tactics.html">Тактика</a><a id="blind" href="blindfold.html">Вслепую</a>
-    </section>
-    <wa-divider></wa-divider>
-    <section><h3 id="nav-course"></h3>
-      <a id="library" href="library.html"></a><a id="tree"></a><button id="story">План игры</button>
-      <button id="progress">Мой прогресс</button><button id="games">Мои партии</button>
-      <a id="import" href="library.html#import">Импорт PGN</a>
-    </section>
-    <wa-divider></wa-divider>
-    <section><h3 id="nav-extra"></h3>
-      <button id="personal"></button><button id="keys">Горячие клавиши</button><button id="invite"></button><button id="cloud">Войти</button>
-    </section>
-    <output id="share-status"></output>
-  </dialog>
   <div id="popover-root"></div>
   <div id="modal-root"></div>
   <label id="haptic-label" aria-hidden="true" style="position:fixed;left:-9999px;top:0"><input type="checkbox" switch id="haptic-switch"></label>
   <script type="module" src="js/app.js"></script>
+<link rel="stylesheet" href="css/graphite.css">
+<script type="module" src="js/workspace.js"></script>
 </body>
 <script defer src="vendor/supabase.js"></script>
 <script type="module" src="js/cloud.js"></script>

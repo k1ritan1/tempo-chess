@@ -54,23 +54,24 @@ async function card(c0) {
   const disc = Object.keys(p.discovered).length;
   const stats = JSON.parse(localStorage.getItem('tempo:'+c.id) || '{}');
   const due = new Set([...Object.keys(stats.errors || {}), ...Object.entries(stats.cards || {}).filter(([,card])=>card.due<=Date.now()).map(([key])=>key)]).size;
-  const pct = total ? Math.round(disc / total * 100) : 0;
+
   const el = document.createElement('a');
   el.className = 'ccard';
   const title=english?c.title:names[c.id]||c.title;
+  el.dataset.side=c.color;
+  el.dataset.started=String(!!disc);
   el.dataset.search = `${title} ${c.title} ${c.blurb || ''}`.toLowerCase();
   el.href = `train.html?course=${encodeURIComponent(c.id)}`;
   const segs = 3, filled = total ? disc / total * segs : 0;
   const bar = Array.from({ length: segs }, (_, i) => `<i><b style="width:${Math.max(0, Math.min(1, filled - i)) * 100}%"></b></i>`).join('');
   el.innerHTML = `
-    <div class="thumb">${c.startFen ? miniBoard(lines[0].slice(0, 1), c.color, c.startFen) : miniBoard(lines[0]?.slice(0, Math.max(1, n)) || [], c.color)}</div>
+    <div class="thumb" aria-hidden="true">${c.startFen ? miniBoard(lines[0].slice(0, 1), c.color, c.startFen) : miniBoard(lines[0]?.slice(0, Math.max(1, n)) || [], c.color)}</div>
     <div class="info">
       <h3>${esc(title)}</h3>
-      <span class="side">${c.section === 'personal' ? t('Примеры из партий','Sample games') : `${c.color === 'white' ? '<b class="w">WHITE</b>' : '<b>BLACK</b>'} ${c.section === 'custom' ? 'Your course' : 'Masters course'}`}</span>
+      <div class="course-meta"><span class="side">${c.section === 'personal' ? t('Пример','Sample') : c.color==='white'?t('За белых','White'):t('За чёрных','Black')}</span>
+      <span class="count">${disc?disc+' / '+total+' '+t('изучено','learned'):t('Вариантов','Lines')+' · '+total}${due?' · '+t('к повторению','due')+' '+due:''}</span></div>
+      ${disc?'<div class="segbar">'+bar+'</div>':''}
       <p>${esc(c.blurb || toPgn((lines[0] || []).slice(0, n)))}</p>
-      <span class="count">${t('Вариантов','Lines')} · ${total}${disc ? ` · ${t('изучено','learned')} ${disc}` : ''}${due ? ` · ${t('позиций к повторению','positions due')} ${due}` : ''}</span>
-      <div class="segbar">${bar}</div>
-      <span class="go">${disc ? 'Continue' : 'Try the first line'} <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
     </div>`;
   if (c.section === 'custom') {
     const del = document.createElement('button');
@@ -94,15 +95,19 @@ async function render() {
   const all = listCourses();
   for (const [sec, box] of [['masters', $('#masters')], ['personal', $('#personal')], ['custom', $('#custom')]]) {
     if (!box) continue;
-    box.innerHTML = '';
+    box.ariaBusy="true";
     const list = all.filter(c => c.section === sec);
-    if (!list.length && sec === 'personal') { box.closest('section')?.classList.add('hidden'); continue; }
-    if (!list.length) box.innerHTML = '<p style="color:var(--muted);margin:0 2px">No imported courses yet — paste some PGN below.</p>';
+    if (!list.length && sec === 'personal') { box.closest('section')?.classList.add('hidden');box.ariaBusy='false'; continue; }
+
     const cards=await Promise.all(list.map(c=>card(c).catch(error=>{
       console.warn('skipping course',c.id,error);
       return null;
     })));
-    box.append(...cards.filter(Boolean));
+    box.replaceChildren(...cards.filter(Boolean));
+    if (!box.children.length) box.textContent=list.length?
+      t('Курсы не загрузились. Обновите страницу.','Courses could not load. Reload the page.'):
+      t('Добавьте свой курс из PGN ниже.','Import your first PGN below.');
+    box.ariaBusy='false';
     $('#q').oninput?.();
     if (sec === 'personal') box.closest('section')?.classList.toggle('hidden', !box.children.length);
   }
@@ -140,8 +145,28 @@ onTimerTick(active => {
   $('#time-state').classList.toggle('paused', !active);
   $('#time-state').lastChild.textContent = active ? 'Tracking' : 'Paused';
 });
+const scope=document.createElement('select');
+scope.ariaLabel=t('Фильтр курсов','Filter courses');
+for(const [key,label] of [['',t('Все','All')],['white',t('За белых','White')],['black',t('За чёрных','Black')],['started',t('Начатые','In progress')],['custom',t('Свои','Imported')]])scope.add(new Option(label,key));
+$('.search-row').append(scope);
+const empty=document.createElement('p');
+empty.setAttribute('role','status');
+empty.hidden=true;
+empty.textContent=t('Нет подходящих курсов. Измените поиск или фильтр.','No matching courses. Change the search or filter.');
+$('.search-row').after(empty);
+scope.onchange=()=>$('#q').oninput();
 $('#q').oninput = () => {
   const q = $('#q').value.trim().toLowerCase();
-  document.querySelectorAll('.ccard').forEach(c => { c.style.display = !q || c.dataset.search.includes(q) ? '' : 'none'; });
+  let hits=0;
+  document.querySelectorAll('.ccard').forEach(c => { const key=scope.value;
+    const match=!key||key===c.dataset.side||(key==='started'&&c.dataset.started==='true')||(key==='custom'&&c.closest('#custom'));
+    c.style.display = match && c.dataset.search.includes(q) ? '' : 'none';
+    if(!c.style.display)hits++;
+  });
+  empty.hidden=hits>0||!!document.querySelector('.courses[aria-busy=true]');
+  for(const box of document.querySelectorAll('.courses')){
+    const hide=!!(q||scope.value)&&![...box.querySelectorAll('.ccard')].some(c=>!c.style.display);
+    box.hidden=box.previousElementSibling.hidden=hide;
+  }
 };
 render();

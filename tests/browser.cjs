@@ -225,6 +225,7 @@ require('./server.cjs')(async(baseURL)=>{
  assert.deepEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('openreps:progress:scandinavian')||'{}').discovered||{}),{});
  assert.deepEqual(errors,[]);
  await require("./cloud.cjs")(browser,baseURL);
+ await require("./google.cjs")(browser,baseURL);
  await require("./review.cjs")(browser,baseURL);
  console.log("OK");
  }finally{await browser.close()}

@@ -15,7 +15,11 @@ if (!config) {
   connectCloud(config);
 }
 function connectCloud({url,publishable}) {
-const client = window.supabase.createClient(url, publishable);
+const client = window.supabase.createClient(url, publishable,{auth:{flowType:'pkce'}});
+const callback=new URL('train.html',location.href).href;
+const returning=sessionStorage.getItem('tempo.google')==='pending';
+const authURL=new URL(location.href);
+const cancelled=returning&&(authURL.searchParams.has('error')||new URLSearchParams(authURL.hash.slice(1)).has('error'));
 const prefix = "sync:";
 const allowed = (k) =>
   /^(tempo:(?!last$|my-)|openreps:(clock:|settings$|custom-courses$|tactics$|progress:(?!my-)))/.test(k);
@@ -173,6 +177,7 @@ function panel() {
     ? `<h2>${t('Синхронизация','Sync')}</h2><p></p><button id="sync">${t('Синхронизировать','Sync now')}</button> <button id="out">${t('Выйти','Sign out')}</button>`
     : `<form><h2>${t('Прогресс в облаке','Cloud progress')}</h2>
     <p>${t('Ваши курсы и прогресс будут доступны на других устройствах.','Your courses and progress will be available on your other devices.')}</p>
+    <button type="button" id="google-login" hidden>${t('Войти через Google','Sign in with Google')}</button>
     <label>Email <input required type="email" autocomplete="email"></label>
     <label>${t("Пароль","Password")} <input required type="password" autocomplete="current-password" minlength="8"></label>
     <div class="presets"><button>${t('Войти','Sign in')}</button><button value="signup">${t('Создать аккаунт','Create account')}</button></div>
@@ -210,6 +215,29 @@ function panel() {
     return;
   }
   const form = dialog.querySelector("form");
+  const google=form.querySelector('#google-login');
+  const message=form.querySelector('[role=status]');
+  if(cancelled)message.textContent=t('Вход через Google отменён.','Google sign-in cancelled.');
+  fetch(url+'/auth/v1/settings',{headers:{apikey:publishable},cache:'no-store'})
+    .then(r=>r.ok?r.json():null)
+    .then(settings=>{google.hidden=!settings?.external?.google})
+    .catch(()=>{});
+  google.onclick=async()=>{
+    if(form.inert)return;
+    form.inert=true;
+    try{
+      sessionStorage.setItem('tempo.google','pending');
+      const {error}=await client.auth.signInWithOAuth({
+        provider:'google',options:{redirectTo:callback,queryParams:{prompt:'select_account'}}
+      });
+      if(error)throw error;
+    }catch{
+      sessionStorage.removeItem('tempo.google');
+      message.textContent=t('Не удалось открыть Google. Попробуйте ещё раз.','Could not open Google. Please try again.');
+      form.inert=false;
+    }
+  };
+  window.addEventListener('pageshow',()=>{form.inert=false},{once:true});
   form.onsubmit = async (e) => {
     e.preventDefault();
     const [email, password] = form.querySelectorAll("input");
@@ -261,7 +289,17 @@ window.addEventListener("online", queue);
 window.addEventListener("focus", queue);
 client.auth
   .getSession()
-  .then(({ data }) => connect(data.session))
+  .then(async({data})=>{
+    if(returning){
+      sessionStorage.removeItem('tempo.google');
+      if(cancelled||authURL.searchParams.has('code'))history.replaceState(null,'',callback);
+    }
+    await connect(data.session);
+    if(returning&&!data.session&&!owner){
+      panel();
+      if(!cancelled)document.querySelector('.account [role=status]').textContent=t('Вход через Google не завершён. Попробуйте ещё раз.','Google sign-in did not finish. Please retry.');
+    }
+  })
   .catch(() => label(t('Войти','Sign in')));
 
 }

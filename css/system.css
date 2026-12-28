@@ -49,3 +49,5 @@ body .personal {width:min(460px,94vw)}
 .account [value=link] {width:100%;color:var(--mint);background:none}
 .account .presets button:first-child {background:var(--mint);color:var(--bg)}
 .account p {overflow-wrap:anywhere}
+.account #google-login {width:100%;min-height:44px;background:oklch(97% 0 0);color:oklch(23% .01 250);font-weight:600;margin-bottom:12px}
+.account #google-login[hidden] {display:none}

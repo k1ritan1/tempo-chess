@@ -1,0 +1,75 @@
+body.vx{margin:0;background-color:var(--bg);color:var(--text);font-size:15px;font-variant-numeric:tabular-nums}
+.vx *{box-sizing:border-box}
+#visual{display:grid;grid-template-columns:minmax(320px,34fr) minmax(320px,43fr) minmax(278px,23fr);gap:18px;max-width:1920px;margin:auto;padding:0 2vw}
+.vx header,.vx footer,.vx-bar,.vx nav,#line,#sources,#analysis{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vx header,.vx footer{grid-column:1/-1;padding:14px 0;border-bottom:1px solid var(--line)}
+.vx h1{font-size:clamp(20px,2vw,32px);margin:0 auto 0 12px}
+.vx a{color:var(--mint);text-decoration:none}
+.vx :is(button,select,textarea,input){font:inherit;color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:8px 11px;max-width:100%;min-width:0}
+.vx button{cursor:pointer}
+.vx button:hover{border-color:var(--mint)}
+.vx button:disabled{opacity:.45;cursor:default}
+.vx :is([aria-current=true],[aria-pressed=true]){background:var(--mint);color:var(--bg)}
+.vx :is(section,aside){min-width:0}
+.vx-bar{min-height:52px;justify-content:space-between;margin-bottom:8px}
+.vx-bar b{flex:1;overflow-wrap:anywhere}
+.vx nav{justify-content:space-between;margin:12px 0}
+.vx nav button{font-size:22px;min-width:42px;padding:4px}
+.vx-board{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden}
+#ground,#arrows{width:100%;height:100%;position:absolute;inset:0}
+#arrows{pointer-events:none;z-index:5}
+#flow{height:clamp(420px,57vh,760px);background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.vx .vx-move{display:flex;width:176px;height:50px;border:1px solid var(--line);border-radius:11px;background:var(--panel-2);overflow:hidden}
+.vx-move button{background:none;border:none;display:flex;align-items:center;justify-content:space-between;gap:5px;padding:7px;flex:1}
+.vx-move .vx-fold{flex:0 0 27px;border-left:1px solid var(--line);border-radius:0}
+.vx-move b{font-size:17px}
+.vx-move.chain{border-color:var(--mint)}
+.vx-move.current{background:var(--mint);box-shadow:0 0 0 5px color-mix(in srgb,var(--mint) 18%,transparent)}
+.vx-move.current button{color:var(--bg)}
+.vx .react-flow__handle{opacity:0}
+.vx .react-flow__controls button{padding:5px;border-radius:0;fill:var(--text);width:32px;height:32px}
+.vx .react-flow__attribution{background:var(--panel)}
+#sources,#analysis,#line{margin:12px 0}
+.vx :is(small,label,footer){color:var(--muted);line-height:1.45;font-size:13px}
+.vx textarea{width:100%;display:block;margin:6px 0;resize:vertical}
+.vx dialog{background:var(--panel);border:1px solid var(--line);border-radius:12px;width:min(530px,94vw);color:var(--text)}
+.vx dialog::backdrop{background:#0009}
+.vx dialog form{text-align:right}
+.vx output{display:block;color:var(--mint)}
+@media(max-width:1030px){#visual{grid-template-columns:44fr 56fr}.vx aside{grid-column:1/-1}}
+@media(max-width:720px){#visual{display:block;padding:0 14px}.vx h1{order:-1;width:100%;margin:0}#flow{height:370px}.vx header{justify-content:space-between}}
+.vx-move{pointer-events:auto}
+.vx-move:not(.current){border-left:5px solid var(--ink)}
+.vx .lit,.vx-move:hover{box-shadow:0 0 0 3px var(--mint)}
+#arrows g{pointer-events:visiblePainted;cursor:pointer}
+#arrows g:hover{filter:brightness(1.23)}
+#analysis small,#sources small{width:100%;overflow-wrap:anywhere}
+#analysis strong{font-size:24px;color:var(--mint)}
+.vx-cols,.vx-option{display:grid;grid-template-columns:1fr 1fr 1fr 54px;align-items:center;text-align:center;margin-bottom:7px}
+.vx-option{background:var(--panel);border-left:4px solid var(--ink);border-radius:7px;position:relative;overflow:hidden}
+.vx-option:after{content:'';position:absolute;bottom:0;left:0;height:2px;width:var(--share,0);background:var(--mint)}
+.vx-option button{border:0;padding:10px 0;background:transparent;font-size:14px}
+.vx-option button:first-child{grid-column:1/4;display:grid;grid-template-columns:repeat(3,1fr)}
+.vx-option button:hover{background:var(--panel-2)}
+.vx-option small{grid-column:1/-1;text-align:left;padding:0 8px 8px}
+#choices{max-height:52vh;overflow:auto;padding:4px}
+#extra details{margin:14px 0;border-block:1px solid var(--line);padding:12px 0}
+#extra summary{cursor:pointer;color:var(--mint)}
+#extra details div{max-height:220px;overflow:auto}
+#extra details :is(input,button,select){margin-top:6px;width:100%}
+.vx-key{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:12px}
+.vx-key span:before{content:'';display:inline-block;border-radius:50%;background:var(--ink);width:10px;height:10px;margin-right:5px}
+#opening{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
+.vx .vx-bar{min-height:54px}
+#io input{display:block;margin-top:16px}
+#arrows line{pointer-events:none}
+#sources select{width:auto;flex:1 1 138px}
+#analysis select{width:auto;flex:1}
+#flow .react-flow__controls-button svg{fill:currentColor}
+.vx footer{padding-bottom:24px}
+#line{position:relative;max-height:116px;overflow:auto;padding:2px}
+#line button{padding:6px 9px}
+#sources small button{margin-left:10px}
+#sources details{width:100%}
+#sources summary{cursor:pointer;color:var(--mint);font-size:14px}
+.vx-move.preferred{border-bottom:2px solid var(--mint)}

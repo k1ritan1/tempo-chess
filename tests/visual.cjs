@@ -1,0 +1,41 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+require('./server.cjs')(async baseURL=>{
+ const {parse,path,child,root,exportPgn}=await import('../js/visual/model.js');
+ assert.throws(()=>child(root(),'e5'));
+ const pgn='1. e4 {центр} (1. d4 d5 (1... Nf6)) e5 2. Nf3 *';
+ const parsed=parse(exportPgn(parse(pgn)));
+ assert.equal(parsed.kids[0].note,'центр');
+ assert.equal(parsed.kids[1].kids[1].san,'Nf6');
+ assert.equal(path(parsed.kids[0].kids[0]).length,3);
+ const browser=await chromium.launch();
+ try{
+ const p=await browser.newPage({baseURL,viewport:{width:1360,height:850}});
+ p.setDefaultTimeout(7000);
+ const errors=[];
+ p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
+ p.on('dialog',d=>d.accept());
+ await p.goto('./visual.html');
+ await p.waitForSelector('#ground piece');
+ const board=await p.locator('#ground cg-board').boundingBox();
+ const square=async(x,y)=>p.mouse.click(board.x+board.width*x/8,board.y+board.height*y/8);
+ await square(4.5,6.5);await square(4.5,4.5);
+ await p.waitForSelector('.current[data-move=e4]');
+ await p.click('#back');
+ await p.click('#files');await p.fill('#pgn',pgn);await p.click('#loadpgn');
+ await p.click('[data-move=d4] button:first-of-type');
+ await p.click('[data-move=Nf6] button:first-of-type');
+ await p.click('#main');
+ await p.reload();await p.waitForSelector('.current[data-move=Nf6]');
+ assert.equal(await p.locator('#line button').count(),3);
+ await p.click('#first');
+ await p.click('[data-move=e4] button:first-of-type');
+ assert.equal(await p.inputValue('#note'),'центр');
+ await p.waitForTimeout(750);
+ await p.screenshot({path:'/tmp/visual-view.png'});
+ await p.setViewportSize({width:375,height:810});
+ assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);
+ console.log('visual sync OK');
+ }finally{await browser.close()}
+});

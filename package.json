@@ -6,14 +6,18 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
     "@awesome.me/webawesome": "3.8.0",
-    "lucide": "^1.96.0"
+    "@xyflow/react": "^12.12.1",
+    "lucide": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "scripts": {
     "start": "node tools/serve.mjs",
     "test": "node tests/browser.cjs",
     "test:workspace": "node tests/workspace.cjs",
     "build:rail": "esbuild tools/rail.js --bundle --format=esm --minify --outfile=vendor/rail.js",
-    "build:nav": "esbuild tools/navigation.js --bundle --format=esm --minify --outfile=vendor/navigation.js"
+    "build:nav": "esbuild tools/navigation.js --bundle --format=esm --minify --outfile=vendor/navigation.js",
+    "build:visual": "esbuild tools/visual.jsx --bundle --format=esm --minify --outfile=vendor/visual.js"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

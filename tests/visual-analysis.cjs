@@ -1,0 +1,75 @@
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+require('./server.cjs')(async baseURL=>{
+ const {parseInfo,grade,scoreText}=await import('../js/visual/engine.js');
+ const {child,root,parse,exportPgn}=await import('../js/visual/model.js');
+ const after=child(root(),'e4');
+ const mate=parseInfo('info depth 10 seldepth 1 multipv 1 score mate 3 nodes 457 pv e7e5',after.fen);
+ assert.equal(scoreText(mate),'−M3');
+ assert.equal(grade({cp:-200},{cp:0},false),3);
+ assert.equal(grade({cp:200},{cp:0},true),3);
+ assert.equal(grade({cp:-200},{cp:0},true),0);
+ assert.equal(grade({mate:-1},{mate:-3},false),0);
+ const game=root('7k/1P6/8/8/8/8/5K2/8 w - - 0 1');
+ child(game,'b8=N');
+ assert.equal(parse(exportPgn(game)).kids[0].code,'b7b8n');
+ const browser=await chromium.launch();
+ try{
+ const p=await browser.newPage({baseURL,viewport:{width:1440,height:900}});
+ const errors=[];
+ p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)});
+ p.on('dialog',d=>d.accept());
+ p.setDefaultTimeout(12000);
+ await p.goto('./?page=analysis');
+ await p.click('a[href="visual.html"]');
+ await p.waitForSelector('#arrows [data-arrow=e4]');
+ await p.waitForFunction(()=>document.querySelector('#analysis').textContent.includes('MultiPV · 4')&&document.querySelectorAll('.vx-option small').length>=4);
+ await p.waitForFunction(()=>document.querySelectorAll('#arrows text').length===4&&Array.from(document.querySelectorAll('#arrows text')).every(t=>!t.textContent.includes('—')));
+ assert.match(await p.innerText('.vx-option[data-san=e4]'),/60%/);
+ const label=p.locator('#arrows text').first();
+ await label.hover();
+ await p.waitForSelector('.vx-move.lit[data-move=e4]');
+ await p.click('#traffic');
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll('.react-flow__edge-path')).some(e=>parseFloat(e.style.strokeWidth)>9));
+ await label.click();
+ await p.waitForSelector('.current[data-move=e4]');
+ await p.waitForFunction(()=>document.querySelector('#opening').innerText.includes('B00'));
+ await p.click('#flip');
+ await p.waitForSelector('#ground.orientation-black');
+ await p.click('#first');
+ await p.click('#sources select:first-child');
+ await p.selectOption('#sources select:first-child','live');
+ await p.waitForFunction(()=>document.querySelector('#sources').textContent.includes('токен'));
+ await p.selectOption('#sources select:first-child','chess');
+ await p.waitForFunction(()=>document.querySelector('#sources').textContent.includes('нет данных'));
+ await p.route('**/api/public-games?*',async route=>{
+  const q=new URL(route.request().url()).searchParams;
+  const headers={'X-Tempo-API':'1'};
+  if(q.get('kind')==='archives')return route.fulfill({headers,json:{archives:['https://api.chess.com/pub/player/example/games/2025/01']}});
+  const pgn='[Event "Finished"]\n[White "Example"]\n[Black "Opponent"]\n[Result "1-0"]\n\n1. d4 d5 1-0';
+  if(q.get('site')==='lichess')return route.fulfill({headers,body:pgn});
+  return route.fulfill({headers,json:{games:[{rules:'chess',white:{username:'Example'},black:{username:'Opponent'},pgn}]}});
+ });
+ await p.click('#extra summary');
+ for(const id of ['chess','lichess']){
+  await p.selectOption('#extra select',id);
+  await p.fill('#extra input','Example');
+  await p.click('#extra details>button');
+  await p.waitForSelector('#extra details div button');
+  await p.waitForFunction(()=>document.querySelector('.vx-option[data-san=d4]')?.innerText.includes('100%'));
+ }
+ await p.click('#extra details div button');
+ await p.click('#next');
+ assert.equal(await p.innerText('#ply'),'1. d4');
+ await p.click('#files');
+ await p.fill('#fen','not a fen');
+ await p.click('#loadfen');
+ assert.ok(await p.innerText('#io output'));
+ await p.fill('#fen','7k/6Q1/6K1/8/8/8/8/8 b - - 0 1');
+ await p.click('#loadfen');
+ assert.equal(await p.innerText('#turn'),'Мат');
+ assert.equal(await p.locator('#arrows text').count(),0);
+ assert.deepEqual(errors,[]);
+ console.log('Visual analysis OK');
+ }finally{await browser.close()}
+});

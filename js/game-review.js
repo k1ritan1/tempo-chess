@@ -1,3 +1,4 @@
+import {phases,timeline} from './phases.js';
 import {keepFindings} from './game-drills.js';
 import {Chess} from '../vendor/chess.js';
 import {t} from './language.js';
@@ -12,15 +13,16 @@ export function parseGames(text,color,user=''){
     try{game.loadPgn(raw.trim())}catch{skipped++;continue}
     const h=game.getHeaders();
     if(user&&h[side]?.toLowerCase()!==user.toLowerCase())continue;
-    const moves=game.history({verbose:true}).filter(m=>m.color===color[0]);
+    const history=game.history({verbose:true});
+    const moves=history.filter(m=>m.color===color[0]);
     if(!moves.length||h.FEN||h.Variant&&h.Variant!=='Standard'){skipped++;continue}
     const result=h.Result;
     const outcome=result==='1/2-1/2'?'draw':['1-0','0-1'].includes(result)?
       ((result==='1-0')===(color==='white')?'win':'loss'):'unknown';
     const source=h.Link || (/^https:\/\/lichess\.org\/(?:game\/)?[a-zA-Z0-9]{8}/.test(h.Site)?h.Site:null);
     const gameId=source || [h.Date,h.UTCTime,h.White,h.Black,game.history().join(' ')].join('|');
-    const notation=game.history();
-    games.push({gameId,moves,outcome,notation,start:notation.slice(0,20),eco:h.ECO,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
+    const notation=history.map(m=>m.san);
+    games.push({gameId,moves,history,outcome,notation,phases:timeline(history),start:notation.slice(0,20),eco:h.ECO,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
     if(games.length===50)break;
   }
   return {games,skipped};
@@ -35,7 +37,7 @@ function variation(fen,{score,pv,move}){
 }
 
 // Both searches start from the same side, so their scores have the same sign.
-export async function evaluateMoves(moves,signal,progress){
+export async function evaluateMoves(moves,signal,progress,onScore){
   const worker=new Worker(new URL('../vendor/stockfish-17.1-lite-single.js',import.meta.url));
   function run(commands,until){
     return new Promise((resolve,reject)=>{
@@ -70,10 +72,11 @@ export async function evaluateMoves(moves,signal,progress){
       const position='position fen '+m.before;
       const best=await run([position,'go depth 10'],'bestmove ');
       const actual=m.from+m.to+(m.promotion||'');
-      if(best.move===actual)continue;
-      const played=await run([position,'go depth 10 searchmoves '+actual],'bestmove ');
+      const played=best.move===actual?best:await run([position,'go depth 10 searchmoves '+actual],'bestmove ');
       if(played.move!==actual||!best.score||!played.score)throw Error('search');
       const loss=numeric(best.score)-numeric(played.score);
+      // Positive scores always favour White on the plot.
+      onScore?.(i,(m.color==='w'?1:-1)*numeric(played.score));
       if(loss<70)continue;
       const suggested=new Chess(m.before).move({from:best.move.slice(0,2),to:best.move.slice(2,4),promotion:best.move[4]});
       findings.push({m,lines:[variation(m.before,played),variation(m.before,best)],suggested:suggested.san,loss,mate:best.score.mate||played.score.mate});
@@ -82,11 +85,11 @@ export async function evaluateMoves(moves,signal,progress){
   }finally{worker.terminate()}
 }
 
-export function gameList(parent,games,color,signal){
+export function gameList(parent,games,color,signal,onReview){
   const heading=document.createElement('h3');
   heading.textContent=t('Разобрать со Stockfish','Review with Stockfish');
   const hint=document.createElement('p');
-  hint.textContent=t('До 24 ваших ходов с начала партии. Глубина 10. Нажмите на результат, чтобы открыть позицию.','Up to 24 of your moves from the start. Depth 10. Select a result to open the position.');
+  hint.textContent=t('Все ваши ходы до конца партии. Глубина 10. Нажмите на результат, чтобы открыть позицию.','All your moves through the end of the game. Depth 10. Select a result to open the position.');
   parent.append(heading,hint);
   const outcomes={win:t('Победа','Win'),draw:t('Ничья','Draw'),loss:t('Поражение','Loss'),unknown:t('Без результата','Unfinished')};
   for(const [i,game] of games.entries()){
@@ -97,12 +100,20 @@ export function gameList(parent,games,color,signal){
       const buttons=[...parent.querySelectorAll('button')];
       buttons.forEach(b=>b.disabled=true);
       try{
-        const findings=await evaluateMoves(game.moves.slice(0,24),signal,(n,total)=>panel.textContent=t('Анализ','Analyzing')+' · '+n+'/'+total);
+        const scores=[];
+        const all=await evaluateMoves(game.history,signal,(n,total)=>panel.textContent=t('Анализ','Analyzing')+' · '+n+'/'+total,(i,score)=>scores[i]=score);
+        const findings=all.filter(x=>x.m.color===color[0]);
+        const answers=new Map(all.map(x=>[x.m,x.suggested]));
+        onReview?.(game,scores,game.history.map(m=>answers.get(m)||''));
         panel.replaceChildren();
-        if(!findings.length)panel.textContent=t('Потерь от 0,7 пешки на проверенных ходах не найдено.','No losses of 0.7 pawns or more found in the moves checked.');
+        const phaseOf=m=>Number(game.phases[(Number(m.before.split(' ')[5])-1)*2+(m.color==='b'?1:0)]);
+        const summary=document.createElement('p');
+        summary.textContent=t('Ошибки / ходы','Mistakes / moves')+' · '+phases.map((name,i)=>name+' '+findings.filter(x=>phaseOf(x.m)===i).length+'/'+game.moves.filter(m=>phaseOf(m)===i).length).join(' · ');
+        panel.append(summary);
+        if(!findings.length)panel.append(t('Потерь от 0,7 пешки на проверенных ходах не найдено.','No losses of 0.7 pawns or more found in the moves checked.'));
         for(const {m,suggested,loss,mate,lines} of findings){
           const link=document.createElement('button');
-          link.textContent=m.before.split(' ')[5]+(m.color==='w'?'. ':'… ')+m.san+' → '+suggested+' · '+(mate?t('Мат в расчёте','Mate line'):'−'+(loss/100).toFixed(2));
+          link.textContent=phases[phaseOf(m)]+' · '+m.before.split(' ')[5]+(m.color==='w'?'. ':'… ')+m.san+' → '+suggested+' · '+(mate?t('Мат в расчёте','Mate line'):'−'+(loss/100).toFixed(2));
           link.onclick=()=>study(m.before,color);
           const comparison=document.createElement('details');
           comparison.className='move-comparison';

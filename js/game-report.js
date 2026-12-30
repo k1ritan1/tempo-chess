@@ -1,3 +1,4 @@
+import {phases,timeline} from './phases.js';
 import {openingLab} from './opening-lab.js';
 import {Chess} from '../vendor/chess.js';
 import {t,lang} from './language.js';
@@ -42,92 +43,155 @@ function add(parent,tag,label,cls){
  parent.append(el);
  return el;
 }
-function positions(games){
- const unique=new Map();
- for(const {start,color,checks} of games){
+const histories=new WeakMap();
+function historyOf(g){
+ if(!histories.has(g)){
   const board=new Chess();
-  for(const [index,san] of start.entries()){
-   const m=board.move(san);
-   if(m.color!==color[0])continue;
-   const key=m.before.split(' ').slice(0,4).join(' ')+' '+m.san;
-   if(!unique.has(key))unique.set(key,{m,count:0,color,refs:[],name:opening({start:start.slice(0,index+1)})});
-   const item=unique.get(key);
-   item.count++;
-   item.refs.push({checks,index});
-   if(typeof checks[index]==='string')item.suggested=checks[index];
-  }
+  const moves=(g.notation||g.start).map(san=>board.move(san));
+  histories.set(g,moves);
+  g.phases??=timeline(moves);
  }
- return [...unique.values()].sort((a,b)=>b.count-a.count);
+ return histories.get(g);
 }
-function mistakes(parent,games,signal,openStudy,persist,lab){
- add(parent,'h3',t('Частые ошибки','Frequent mistakes'));
- add(parent,'small',t('Первые 10 ходов каждой стороны. Stockfish, глубина 10, потеря от 0,7 пешки.','First 10 moves per side. Stockfish depth 10, loss of at least 0.7 pawns.'));
+function own(g,index){return index%2===(g.color==='white'?0:1)}
+function positionKey(m,phase){
+ return phase+' '+m.before.split(' ').slice(0,4).join(' ')+' '+m.san;
+}
+function mistakes(parent,games,signal,openStudy,persist,lab,train){
+ add(parent,'h3',t('Ошибки по стадиям','Mistakes by phase'));
+ const scope=lab?add(parent,'select',null,'review-scope'):null;
+ if(scope){
+  scope.ariaLabel=t('Какие партии проверить','Games to review');
+  scope.add(new Option(t('Все партии в выборке','All selected games'),'group'));
+  scope.add(new Option(t('Партия на доске','Game on the board'),'game'));
+ }
+ const tabs=add(parent,'div',null,'phase-tabs');
+ const stats=add(parent,'small');
  const caption=add(parent,'p');
- const list=add(parent,'div');
+ caption.setAttribute('role','status');
  const button=add(parent,'button',t('Проверить ходы','Check moves'),'check-moves');
- let pool,runner;
+ const list=add(parent,'section',null,'phase-errors');
+ const info=add(parent,'details');
+ add(info,'summary',t('Как считаются ошибки','How mistakes are counted'));
+ add(info,'small',t('Stockfish, глубина 10. Ошибка — потеря от 0,7 пешки. Считаем только ваши проверенные ходы. Дебют заканчивается после 10-го хода или размена ферзей. Эндшпиль начинается, когда у обеих сторон вместе осталось не более 26 очков фигур без пешек или до 32 без ферзей. Это приблизительная граница.','Stockfish depth 10. A mistake costs at least 0.7 pawns. Only your checked moves count. Opening ends after move 10 or when both queens are gone. Endgame starts at 26 points of combined non-pawn material, or 32 without queens. This is an approximation.'));
+ if(games.some(g=>!g.notation))add(parent,'small',t('У части партий сохранено только начало. Обновите профиль для полного разбора.','Some games only have opening moves. Refresh your profile for complete games.'));
+ let phase=-1,runner;
+ const selected=()=>scope?.value==='game'?[lab.active()]:games;
+ const buttons=[t('Все стадии','All phases'),...phases].map((name,i)=>{
+  const tab=add(tabs,'button',name);
+  add(tab,'small');
+  tab.onclick=()=>{phase=i-1;show()};
+  return tab;
+ });
  function show(){
-  const checked=pool.filter(x=>x.suggested!==undefined);
-  const errors=checked.filter(x=>x.suggested);
-  list.replaceChildren();
-  caption.textContent=t('Проверено разных ходов','Distinct moves checked')+' · '+checked.length+' / '+pool.length+' · '+t('Ошибок','Mistakes')+' '+errors.reduce((n,x)=>n+x.count,0);
-  lab?.mark();
-  if(lab&&errors.length){
-   const train=add(list,'button',t('Тренировать ошибки','Practise mistakes')+' · '+errors.length,'train-errors');
-   train.onclick=()=>lab.train(errors);
-  }
-  for(const item of errors.slice(0,lab?errors.length:6)){
-   const {m,count,color,suggested,name}=item;
-   const row=add(list,'button',name,'error-move');
-   add(row,'small',sides[color]+' · '+m.before.split(' ')[5]+(color==='white'?'. ':'… ')+m.san+' → '+suggested+' · ×'+count);
-   row.onclick=()=>openStudy(m.before,color,row);
-   if(lab){
-    const practice=add(list,'button',t('Тренировать позицию','Practise position'),'train-one');
-    practice.onclick=()=>lab.train([item]);
+  const totals=buttons.map(()=>({checked:0,total:0,bad:0}));
+  const errors=new Map();
+  for(const g of selected()){
+   if(!g.phases)historyOf(g);
+   for(let i=g.color==='white'?0:1;i<g.phases.length;i+=2){
+    const stage=Number(g.phases[i]);
+    const suggested=g.checks[i];
+    for(const total of [totals[0],totals[stage+1]]){
+     total.total++;
+     if(typeof suggested==='string')total.checked++;
+     if(suggested)total.bad++;
+    }
+    if(!suggested||(phase>=0&&phase!==stage))continue;
+    const m=historyOf(g)[i];
+    const key=positionKey(m,stage);
+    if(!errors.has(key))errors.set(key,{m,color:g.color,suggested,count:0,name:opening(g),stage,game:g});
+    errors.get(key).count++;
    }
   }
-  button.hidden=checked.length===pool.length;
-  button.textContent=t('Продолжить анализ','Continue analysis');
+  buttons.forEach((tab,i)=>{
+   const {bad,checked}=totals[i];
+   tab.setAttribute('aria-pressed',String(i===phase+1));
+   tab.disabled=!!runner;
+   tab.querySelector('small').textContent=checked?bad+' / '+checked+' · '+percent.format(bad/checked):'—';
+  });
+  if(scope)scope.disabled=!!runner;
+  const {checked,total,bad}=totals[phase+1];
+  stats.textContent=t('Ошибки / проверенные ходы','Mistakes / checked moves')+' · '+t('Проверено','Checked')+' '+checked+' / '+total;
+  if(!runner)caption.textContent=!total?t('В этой стадии нет ваших ходов.','No moves from this phase.'):checked===total&&!bad?t('Ошибок от 0,7 пешки не найдено.','No losses of 0.7 pawns or more.'):'';
+  button.hidden=!runner&&checked===total;
+  button.textContent=runner?t('Остановить','Stop'):checked?t('Продолжить анализ','Continue analysis'):t('Проверить ходы','Check moves');
+  list.replaceChildren();
+  lab?.mark();
+  const ordered=[...errors.values()].sort((a,b)=>b.count-a.count);
+  if(!ordered.length)return;
+  const practise=add(list,'button',t('Тренировать ошибки','Practise mistakes')+' · '+ordered.length,'train-errors');
+  practise.onclick=()=>train(ordered);
+  for(const item of ordered.slice(0,lab?ordered.length:6)){
+   const {m,count,color,suggested,name,stage}=item;
+   const row=add(list,'button',phases[stage]+' · '+name,'error-move');
+   add(row,'small',sides[color]+' · '+m.before.split(' ')[5]+(color==='white'?'. ':'… ')+m.san+' → '+suggested+' · ×'+count);
+   row.onclick=()=>openStudy(m.before,color,row);
+   if(lab)add(list,'button',t('Тренировать позицию','Practise position'),'train-one').onclick=()=>train([item]);
+  }
  }
- if(games.some(g=>g.checks.some(v=>typeof v==='string'))){
-  pool=positions(games);
-  show();
- }
- button.onclick=async()=>{
+ async function analyze(fullGame){
   if(runner){runner.abort();return}
   runner=new AbortController();
   const stop=()=>runner.abort();
   signal.addEventListener('abort',stop,{once:true});
+  show();
+  lab?.busy(true);
+  let failed=false;
   try{
-   pool??=positions(games);
-   const queue=pool.filter(x=>x.suggested===undefined);
-   while(queue.length){
-    const batch=queue.splice(0,15);
-    const done=pool.length-queue.length-batch.length;
-    button.textContent=t('Остановить','Stop');
-    const found=await evaluateMoves(batch.map(x=>x.m),runner.signal,n=>{
-     caption.textContent=t('Проверяем ходы','Checking moves')+' · '+(done+n)+' / '+pool.length;
-    });
-    if(signal.aborted)return;
-    for(const item of batch){
-     item.suggested=found.find(x=>x.m===item.m)?.suggested||'';
-     for(const {checks,index} of item.refs)checks[index]=item.suggested;
+   const unique=new Map();
+   for(const [num,g] of selected().entries()){
+    if(num%4===0){
+     caption.textContent=t('Подготовка партий…','Preparing games…');
+     await new Promise(resolve=>setTimeout(resolve,0));
+     runner.signal.throwIfAborted();
     }
-    show();
+    for(const [index,m] of historyOf(g).entries()){
+     const stage=Number(g.phases[index]);
+     if(phase>=0&&stage!==phase)continue;
+     if(!fullGame&&!own(g,index))continue;
+     if(typeof g.checks[index]==='string'&&(!fullGame||Number.isFinite(g.scores[index])))continue;
+     const key=fullGame?index:positionKey(m,stage);
+     if(!unique.has(key))unique.set(key,{m,refs:[]});
+     unique.get(key).refs.push({g,index});
+    }
+   }
+   const queue=[...unique.values()].sort((a,b)=>b.refs.length-a.refs.length);
+   for(let offset=0;offset<queue.length;offset+=15){
+    const batch=queue.slice(offset,offset+15);
+    const scores=[];
+    const found=await evaluateMoves(batch.map(x=>x.m),runner.signal,n=>{
+     lab?.progress(offset+n,queue.length);
+     caption.textContent=t('Анализ','Analyzing')+' · '+(offset+n)+' / '+queue.length;
+    },(i,score)=>scores[i]=score);
+    runner.signal.throwIfAborted();
+    for(const [i,item] of batch.entries()){
+     const suggestion=found.find(x=>x.m===item.m)?.suggested||'';
+     for(const {g,index} of item.refs){
+      g.checks[index]=suggestion;
+      g.scores[index]=scores[i];
+     }
+    }
     persist();
+    show();
    }
-  }catch{
-   if(signal.aborted)return;
-   if(runner.signal.aborted)show();
-   else{
-    caption.textContent=t('Не удалось завершить анализ. Попробуйте ещё раз.','Analysis failed. Try again.');
-    button.textContent=t('Повторить','Retry');
-   }
-  }finally{
+  }catch{failed=!runner.signal.aborted}
+  finally{
    signal.removeEventListener('abort',stop);
    runner=null;
+   if(!signal.aborted){
+    lab?.busy(false);
+    show();
+    if(failed)caption.textContent=t('Не удалось завершить анализ. Повторите попытку.','Analysis failed. Try again.');
+   }
   }
- };
+ }
+ if(lab){
+  scope.onchange=show;
+  lab.onSelect(()=>{if(!runner&&scope.value==='game')show()});
+  lab.onAnalyze(()=>{if(!runner){scope.value='game';phase=-1}analyze(true)});
+ }
+ button.onclick=()=>analyze(false);
+ show();
 }
 
 export function gameReport(root,openStudy){
@@ -158,6 +222,7 @@ export function gameReport(root,openStudy){
    for(const color of Object.keys(sides)){
     for(const game of account[color]?.sample||[]){
      game.checks??=[];
+     game.scores??=[];
      if(game.outcome!=='unknown')games.push({...game,color,site});
     }
    }
@@ -209,7 +274,15 @@ export function gameReport(root,openStudy){
    for(const el of index.children)el.setAttribute('aria-expanded',String(el===row));
    detail.hidden=!row;
    if(!row){
-    mistakes(analysis,data,controller.signal,openStudy,persist);
+    let practice;
+    mistakes(analysis,data,controller.signal,openStudy,persist,null,queue=>{
+     if(!practice){
+      detail.hidden=false;
+      add(detail,'button',t('Закрыть','Close')).onclick=()=>choose();
+      practice=openingLab(detail,[...new Set(queue.map(x=>x.game))],providers,controller.signal);
+     }
+     practice.train(queue);
+    });
     return;
    }
    const top=add(detail,'div',null,'report-head');
@@ -227,8 +300,8 @@ export function gameReport(root,openStudy){
    const subset=group.filter(g=>side==='all'||g.color===side);
    const lab=openingLab(detail,subset,providers,controller.signal);
    const panel=add(detail,'section',null,'lab-errors');
-   mistakes(panel,subset,controller.signal,openStudy,persist,lab);
-   const jump=add(analysis,'button',t('К ошибкам дебюта ↓','Opening mistakes ↓'));
+   mistakes(panel,subset,controller.signal,openStudy,persist,lab,lab.train);
+   const jump=add(analysis,'button',t('К ошибкам по стадиям ↓','Review by phase ↓'));
    jump.onclick=()=>panel.scrollIntoView({block:'center'});
    add(analysis,'p',key+' · '+subset.length);
    detail.scrollIntoView({block:'start'});

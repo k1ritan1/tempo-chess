@@ -144,6 +144,11 @@ function startPuzzle(id, opts) {
     cur.start = Date.now();
     const who = color === 'white' ? 'White' : 'Black'; const n = Math.ceil((cur.moves.length - 1) / 2);
     const k = ownKind(id);
+    if(session?.kind==='endgame'){
+      setPrompt(color==='white'?t('Ход белых','White to move'):t('Ход чёрных','Black to move'),'info');
+      setActions([{label:t('Подсказка','Hint'),onClick:hint},{label:t('Решение','Solution'),onClick:reveal}]);
+      return;
+    }
     setPrompt(opts.prompt || (k === 'tactic' ? (n > 1 ? `${who} to move. There is a win here — it takes ${n} exact moves.` : `${who} to move. One move is far stronger than the rest, and it is not obvious.`)
       : k === 'defend' ? `${who} to move. Careful: only one move holds. Work out what they are threatening first.`
       : isPositional(id) ? `${who} to move. No tactic here — find the best positional move.` : `${who} to move — find the best move.`), 'info');
@@ -164,9 +169,9 @@ function onMove(orig, dest) {
   if (uciOf(m) === want || alt || (lastMove && test.isCheckmate())) {
     playUci(uciOf(m)); buzz(m.captured ? 'capture' : 'move'); sync();
     if (cur.ply >= cur.moves.length) return finish(true);
-    setPrompt('✓ Good — keep going', 'good');
+    setPrompt(t('Верно, продолжайте','✓ Good — keep going'), 'good');
     const puzzle=cur;
-    setTimeout(() => { if (cur!==puzzle || cur.done) return; playUci(cur.moves[cur.ply]); sync(); if (cur.ply >= cur.moves.length) finish(true); else setPrompt('Your move again.', 'info'); }, 450);
+    setTimeout(() => { if (cur!==puzzle || cur.done) return; playUci(cur.moves[cur.ply]); sync(); if (cur.ply >= cur.moves.length) finish(true); else setPrompt(t('Снова ваш ход.','Your move again.'), 'info'); }, 450);
   } else {
     buzz('wrong');
     cur.failed = true;
@@ -174,6 +179,10 @@ function onMove(orig, dest) {
     const wrap = $('#board-wrap'); wrap.classList.remove('shake'); void wrap.offsetWidth; wrap.classList.add('shake');
     const puzzle=cur;
     setTimeout(() => {if(cur===puzzle)sync()}, 400);
+    if(session?.kind==='endgame'){
+      setPrompt(t('Попробуйте другой ход или возьмите подсказку.','Try another move or ask for a hint.'),'bad');
+      return;
+    }
     const refute = P[cur.id][6]?.[uciOf(m)];
     setPrompt(refute ? (ownKind(cur.id) === 'positional' ? `✗ ${esc(m.san)} is the natural move, but it is weaker. A likely continuation: ${esc(refute)}. Try again.` : `✗ ${esc(m.san)} is the tempting move, and it fails: ${esc(refute)}. Try again.`) : `✗ ${esc(m.san)} isn't it. Try again — or take a hint.`, 'bad');
   }
@@ -183,6 +192,7 @@ function hint() {
   cur.hinted = true; cur.failed = true;
   const u = cur.moves[cur.ply];
   sync([{ orig: u.slice(0, 2), brush: 'blue' }]);
+  if(session?.kind==='endgame')return setPrompt(t('Сделайте ход выделенной фигурой.','Move the highlighted piece.'),'info');
   const lesson = themesOf(cur.id).map(sectionFor).find(Boolean);
   setPrompt(isOwn(cur.id) ? 'Hint: the highlighted piece moves.' : lesson ? `Hint: look for a <b>${esc(lesson.name.toLowerCase())}</b> — and the highlighted piece.` : 'Hint: the highlighted piece moves.', 'info');
 }
@@ -199,6 +209,14 @@ function finish(solvedLine) {
   const ms = Date.now() - cur.start;
   sync();
   const sanLine = (() => { const c = new Chess(P[cur.id][0]); return cur.moves.map((u, i) => { const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return i === 0 ? null : m.san; }).filter(Boolean); })();
+  if(session?.kind==='endgame'){
+    setTag(t('Эндшпиль','Endgame'));
+    setNote(esc(t('Решение','Solution')+' · '+sanLine.join(' ')));
+    setPrompt(ok?t('Верно','Correct'):t('На повторение','Saved for review'),ok?'good':'bad');
+    buzz(ok?'done':'wrong');
+    cur.onDone?.({id:cur.id,ok,ms,hinted:cur.hinted});
+    return;
+  }
   setTag(tagChips(cur.id, true));
   const lessons = themesOf(cur.id).map(sectionFor).filter(Boolean);
   const why = P[cur.id][4];
@@ -287,10 +305,10 @@ function next() {
       schedule(id, r.ok);
       st.log.push({ id, ok: r.ok, ms: r.ms, t: Date.now(), k: s.kind }); if (st.log.length > 400) st.log.splice(0, st.log.length - 400);
       // missed: comes back 3 puzzles later in this session (retrieval practice), once
-      if (!r.ok && s.kind !== 'woodpecker' && !s.queue.slice(s.i + 1).includes(id)) s.queue.splice(Math.min(s.queue.length, s.i + 4), 0, id);
+      if (!r.ok && s.kind !== 'woodpecker' && (s.kind!=='endgame'||s.results.filter(x=>x.id===id).length===1) && !s.queue.slice(s.i + 1).includes(id)) s.queue.splice(Math.min(s.queue.length, s.i + 4), 0, id);
       s.opts.after?.(r);
       save();
-      setActions([{ label: s.i + 1 >= s.queue.length ? 'Finish →' : 'Next →', cls: 'primary', onClick: () => { s.i++; next(); } }]);
+      setActions([{ label: s.i + 1 >= s.queue.length ? t('Итоги →','Finish →') : t('Дальше →','Next →'), cls: 'primary', onClick: () => { s.i++; next(); } }]);
       if (r.ok && s.opts.autoNext) setTimeout(() => { if (session === s && cur?.id === id) { s.i++; next(); } }, 900);
     },
   });
@@ -302,6 +320,15 @@ function endSession() {
   s.opts.onEnd?.(s);
   cur = null;
   cg.set({ fen: '8/8/8/8/8/8/8/8 w - - 0 1', lastMove: undefined }); cg.setAutoShapes([]);
+  if(s.kind==='endgame'){
+    setTag(t('Эндшпиль','Endgame'));
+    setNote(esc(t('Без ошибок','Solved cleanly')+' · '+ok+'/'+n));
+    setPrompt('');
+    setActions([{label:t('К тактике','Back to tactics'),cls:'primary',onClick:home},
+      {label:t('Ещё подход','Another round'),onClick:s.opts.again}]);
+    setProgress(1,1,t('Готово','Done'));
+    return;
+  }
   setTag(''); setNote(`<p><b>Session complete.</b> ${ok}/${n} solved first time in ${mins} min. Tactics rating: <b>${st.rating}</b>.</p>${s.opts.summary ? s.opts.summary(s) : ''}`);
   setPrompt('');
   setActions([{ label: 'Back to tactics', cls: 'primary', onClick: () => home() }, s.opts.again && { label: 'Another round', onClick: s.opts.again }]);
@@ -622,7 +649,58 @@ function missedPractice() {
   start.onclick = ()=> runSession('mistakes',list[select.value].slice(0,10));
   box.append(select,start);
 }
+function endgameTraining(){
+ const box=$('#endgame-training');
+ const pool=THEME_IDS.endgame;
+ const categories=[
+  ['all',t('Все окончания','All endgames')],
+  ['pawnEndgame',t('Пешечные','Pawn endings')],
+  ['rookEndgame',t('Ладейные','Rook endings')],
+  ['queenEndgame',t('Ферзевые','Queen endings')],
+  ['queenRookEndgame',t('Ферзь против ладьи','Queen and rook')],
+  ['knightEndgame',t('Коневые','Knight endings')],
+  ['bishopEndgame',t('Слоновые','Bishop endings')],
+  ['missed',t('Мои ошибки','My mistakes')]
+ ];
+ const previous=box.querySelector('select')?.value;
+ const previousGoal=box.querySelectorAll('select')[1]?.value;
+ box.innerHTML=`<summary>${t('Тренировка эндшпиля','Endgame training')} · ${pool.length}</summary>
+ <p>${t('До десяти задач Lichess за подход. Сначала повторения, затем новые позиции по вашему рейтингу.','Up to ten Lichess puzzles per round. Due reviews first, then new positions near your rating.')}</p>
+ <div><select aria-label="${t('Тип окончания','Ending type')}"></select><button id="endgame-go">${t('Начать','Start')}</button></div>
+ <small></small><div><select aria-label="${t('Цель Syzygy','Syzygy goal')}"></select><button id="syzygy-go">${t('Практика Syzygy','Syzygy practice')}</button></div>`;
+ const [type,goal]=box.querySelectorAll('select');
+ const go=$('#endgame-go');
+ const groups=new Map();
+ for(const [id,name] of categories){
+  const ids=pool.filter(key=>id==='all'||(id==='missed'?st.srs[key]?.missed:themesOf(key).includes(id)));
+  groups.set(id,ids);
+  type.add(new Option(name+' · '+ids.length,id));
+ }
+ if(groups.has(previous))type.value=previous;
+ type.onchange=()=>{
+  const ids=groups.get(type.value);
+  go.disabled=!ids.length;
+  const solved=ids.filter(id=>st.srs[id]&&!st.srs[id].missed).length;
+  box.querySelector('small').textContent=ids.length?t('Решено при последней попытке','Solved on last attempt')+' · '+solved+' / '+ids.length:t('Ошибок для повтора пока нет.','No missed puzzles to repeat yet.');
+ };
+ type.onchange();
+ function begin(){
+  const ids=groups.get(type.value);
+  const priority=id=>!st.srs[id]?1:st.srs[id].due<=Date.now()?0:2;
+  const distance=id=>Math.abs(ratingOf(id)-st.rating);
+  const selected=[...ids].sort((a,b)=>priority(a)-priority(b)||distance(a)-distance(b)).slice(0,10);
+  if(selected.length)runSession('endgame',selected,{again:begin,introFor:()=>t('Эндшпиль · найдите лучшее продолжение.','Endgame · find the best continuation.')});
+ }
+ go.onclick=begin;
+ for(const [id,label] of [['win',t('Реализовать перевес','Convert a win')],['draw',t('Удержать ничью','Hold a draw')]]){
+  goal.add(new Option(label+' · '+endings.filter(x=>x.goal===id).length,id));
+ }
+ if(previousGoal)goal.value=previousGoal;
+ $('#syzygy-go').onclick=()=>playDrills(endingQueue().filter(x=>x.goal===goal.value));
+}
+
 function home() {
+  endgameTraining();
   personalPractice();
   missedPractice();
   suggestions();
@@ -745,9 +823,13 @@ function why() {
 }
 
 document.querySelectorAll('.tx-mode[data-go]').forEach(b => b.onclick = () => { buzz('tap'); ({ mixed, woodpecker, spot, why })[b.dataset.go](); });
-$('#play-back').onclick = () => { if (session && session.results.length && !confirm('Leave this session? Your progress so far is saved.')) return; home(); };
+$('#play-back').onclick = () => { if (session && session.results.length && !confirm(t('Завершить подход? Результаты уже сохранены.','Leave this session? Your progress so far is saved.'))) return; home(); };
 setupDrills();
 home();
+if(new URLSearchParams(location.search).get('practice')==='endgames'){
+ $('#endgame-training').open=true;
+ $('#endgame-training').scrollIntoView({block:'center'});
+}
 if(new URLSearchParams(location.search).get('practice')==='games'&&!$('#game-drills').hidden)$('#game-drills').click();
 $('#stats').ariaBusy='false';
 document.querySelectorAll('.tx-mode[data-go]').forEach(b=>b.disabled=false);

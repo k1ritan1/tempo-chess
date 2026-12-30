@@ -144,7 +144,7 @@ function render(){
   mixed:[t('Смешанная тактика','Daily tactics'),'tactics.html',t('Начните смешанное занятие или выберите задачи по дебюту.','Start a mixed session or pick puzzles from an opening.')],
   wood:[t('Дятел','Woodpecker'),'tactics.html#wood',t('Создайте набор и решайте его быстрее с каждым кругом.','Build a set and repeat it faster each cycle.')],
   spot:[t('Узнать мотив','Spot the pattern'),'tactics.html#spot',t('Назовите мотив за восемь секунд.','Identify the motif in eight seconds.')],
-  end:[t('Эндшпили','Endgames'),'tactics.html#ending-start',t('Выберите ход и сравните с базой Syzygy.','Choose a move and compare it with Syzygy.')],
+  end:[t('Эндшпили','Endgames'),'tactics.html?practice=endgames',t('Выберите тип окончания или отработайте выигрыш и ничью с Syzygy.','Choose an endgame type or practise wins and draws with Syzygy.')],
   blind:[t('Вслепую','Blindfold'),'blindfold.html',t('Выберите соперника. Вводите ходы текстом или голосом.','Choose an opponent. Type or speak your moves.')],
   arena:[t('Экзамен','Exam'),lesson+'&mode=arena',t('Изучите два варианта и сыграйте случайную линию без подсказок.','Learn two lines, then play a random line without hints.')],
   board:[t('Доска анализа','Analysis board'),action('study'),t('Пробуйте продолжения и включите Stockfish для ответа.','Explore continuations and let Stockfish reply.')],

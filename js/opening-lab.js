@@ -1,3 +1,4 @@
+import {phases,timeline} from './phases.js';
 import {Chess} from '../vendor/chess.js';
 import {Chessground} from '../vendor/chessground.min.js';
 import {t} from './language.js';
@@ -29,8 +30,20 @@ export function openingLab(parent,games,providers,signal){
  records.open=true;
  node(records,'summary',t('Партии','Games')+' · '+games.length);
  const entries=node(records,'div',null,'record-list');
- let active,revision=0;
+ let active,revision=0,analyze,select,refresh,busy=false;
+ function lock(value){
+  busy=value;
+  for(const entry of entries.children)entry.disabled=value;
+  const btn=panel.querySelector('.full-review');
+  if(btn){
+   const total=(active.notation||active.start).length;
+   const checked=active.scores.filter(Number.isFinite).length;
+   btn.disabled=!value&&checked===total;
+   btn.textContent=value?t('Остановить анализ','Stop analysis'):checked===total?t('Партия разобрана','Analysis complete'):t('Разобрать всю партию','Analyze full game');
+  }
+ }
  function reset(){
+  refresh=null;
   revision++;
   panel.replaceChildren();
   ground.cancelMove();
@@ -51,12 +64,19 @@ export function openingLab(parent,games,providers,signal){
   const moves=g.notation||g.start;
   const chess=new Chess();
   const states=[{fen:chess.fen()}];
+  const history=[];
   for(const san of moves){
    const move=chess.move(san);
+   history.push(move);
    states.push({fen:chess.fen(),last:[move.from,move.to]});
   }
   node(panel,'h3',title(g));
   if(!g.notation)node(panel,'small',t('Сохранено только начало. Обновите профиль для полной записи.','Opening only. Refresh your profile for full games.'));
+  g.phases??=timeline(history);
+  const graph=node(panel,'div',null,'eval-graph');
+  const bars=moves.map((san,i)=>action(graph,'',()=>go(i+1)));
+  const score=node(panel,'output',null,'eval-score');
+  const legend=node(panel,'small',t('Выше нуля — преимущество белых, ниже — чёрных. Пунктир отмечает смену стадии.','Above zero favours White, below favours Black. Dashed lines mark phase changes.'),'eval-legend');
   const controls=node(panel,'div',null,'replay-controls');
   let ply;
   const previous=action(controls,t('← Назад','← Back'),()=>go(ply-1));
@@ -65,6 +85,36 @@ export function openingLab(parent,games,providers,signal){
   const notation=node(panel,'div',null,'game-notation');
   const buttons=moves.map((san,i)=>action(notation,(i%2?'':(1+i/2)+'. ')+san,()=>go(i+1)));
   const feedback=node(panel,'p');
+  const retryMove=action(panel,t('Тренировать этот ход','Practise this move'),()=>{
+   train([{m:history[ply-1],suggested:g.checks[ply-1],color:g.color}]);
+  },'retry-move');
+  const full=action(panel,'',()=>analyze?.(),'full-review');
+  full.hidden=!analyze;
+  lock(busy);
+  function describe(value){
+   if(!Number.isFinite(value))return '—';
+   if(Math.abs(value)>=100000)return value>0?t('Мат белыми','White mates'):t('Мат чёрными','Black mates');
+   return (value>0?'+':'')+(value/100).toFixed(2);
+  }
+  refresh=()=>{
+   graph.hidden=legend.hidden=!g.scores.some(Number.isFinite);
+   retryMove.hidden=!g.checks[ply-1]||history[ply-1]?.color!==g.color[0];
+   lock(busy);
+   full.hidden=!analyze;
+   bars.forEach((bar,i)=>{
+    const value=g.scores[i];
+    const height=Number.isFinite(value)?Math.tanh(value/400)*49:0;
+    bar.style.setProperty('--size',Math.abs(height)+'%');
+    bar.classList.toggle('negative',height<0);
+    bar.classList.toggle('boundary',i>0&&g.phases[i]!==g.phases[i-1]);
+    bar.setAttribute('aria-current',String(i+1===ply));
+    bar.title=(Math.floor(i/2)+1)+(i%2?'… ':'. ')+moves[i]+' · '+describe(value);
+    bar.ariaLabel=bar.title;
+    bar.tabIndex=-1;
+   });
+   score.textContent=phases[Number(g.phases[Math.max(0,ply-1)])]+' · '+t('Оценка за белых','White evaluation')+' '+describe(g.scores[ply-1]);
+   feedback.textContent=g.checks[ply-1]?t('Лучше было ','Better was ')+g.checks[ply-1]:'';
+  };
   function go(index){
    ply=index;
    const state=states[ply];
@@ -75,17 +125,19 @@ export function openingLab(parent,games,providers,signal){
    buttons.forEach((b,i)=>b.setAttribute('aria-current',String(i+1===ply)));
    const current=buttons[ply-1];
    notation.scrollTop=current?current.offsetTop-notation.clientHeight/2:0;
-   feedback.textContent=g.checks[ply-1]?t('Лучше было ','Better was ')+g.checks[ply-1]:'';
+   refresh();
   }
   go(Math.min(5,moves.length));
  }
  for(const g of games)action(entries,title(g),()=>{
   replay(g);
+  select?.();
   mark();
   lab.scrollIntoView({block:'nearest'});
  });
  function mark(){
   if(!active)return;
+  refresh?.();
   const current=panel.querySelector('.game-notation');
   if(!current)return;
   [...current.children].forEach((button,i)=>button.classList.toggle('missed',!!active.checks[i]));
@@ -148,5 +200,8 @@ export function openingLab(parent,games,providers,signal){
   lab.scrollIntoView({block:'nearest'});
  }
  action(back,t('К партии','Back to game'),()=>{replay(active);mark()});
- return {train,mark};
+ return {train,mark,busy:lock,progress:(n,total)=>{
+  const btn=panel.querySelector('.full-review');
+  if(btn)btn.textContent=t('Остановить','Stop')+' · '+n+' / '+total;
+ },active:()=>active,onAnalyze:fn=>{analyze=fn;mark()},onSelect:fn=>{select=fn}};
 }

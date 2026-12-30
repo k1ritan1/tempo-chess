@@ -489,3 +489,35 @@ body .tool-page input[type=file]::file-selector-button{
 .game-report .report-upload{display:block;color:var(--mint);cursor:pointer;font-size:14px;padding-block:10px;text-decoration:underline;text-underline-offset:3px}
 .game-report .report-upload:focus-within{outline:2px solid var(--mint)}
 .game-report .report-upload input{position:absolute;width:1px!important;height:1px;clip-path:inset(50%);padding:0!important}
+
+/* Game phases and evaluation from White's perspective. */
+.game-report .phase-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:12px 0}
+.game-report .phase-tabs button{padding:9px 5px;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.game-report .phase-tabs small{display:block;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.game-report .phase-tabs [aria-pressed=true]{border-color:var(--mint);background:var(--panel-3);color:var(--mint)}
+.game-report .phase-tabs [aria-pressed=true] small{color:inherit}
+.game-report .phase-errors{max-height:340px;overflow:auto;margin-top:10px}
+.lab-errors .phase-errors{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.lab-errors .review-scope{margin-top:12px;max-width:100%}
+.game-report .phase-errors .train-errors{margin-bottom:8px}
+.game-report .eval-graph:not([hidden]){display:flex;height:96px;position:relative;margin-top:14px;background:linear-gradient(var(--panel-2) 49%,var(--muted) 49% 51%,var(--panel) 51%)}
+.game-report .eval-graph button{position:relative;flex:1;min-width:0;padding:0;border:0;border-radius:0;background:transparent}
+.game-report .eval-graph button:after{content:'';position:absolute;inset:auto 0 50%;height:var(--size);background:var(--mint)}
+.game-report .eval-graph button.negative:after{top:50%;bottom:auto;background:var(--signal,#edbc85)}
+.game-report .eval-graph button.boundary{border-left:1px dashed var(--muted)}
+.game-report .eval-graph button:is(:hover,[aria-current=true]){outline:1px solid var(--text);z-index:1}
+#desk .game-report .eval-score{font-size:14px;color:var(--text);font-variant-numeric:tabular-nums}
+.game-report .full-review{background:var(--mint);color:var(--bg)}
+@media(min-width:761px){.game-report .lab-errors .phase-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.lab-errors .phase-errors{grid-template-columns:1fr}}
+#endgame-training{grid-column:1/-1;border-block:1px solid var(--line);padding:4px 0}
+#endgame-training summary{color:var(--mint);font-size:17px;cursor:pointer;padding:12px 0}
+#endgame-training :is(p,small){display:block;color:var(--muted);margin:4px 0 12px;line-height:1.5}
+#endgame-training>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-bottom:10px}
+#endgame-training :is(select,button){background:var(--panel-2);border:1px solid var(--line);border-radius:6px;color:var(--text);font:inherit;min-height:44px;padding:8px 12px;min-width:0}
+#endgame-training button{background:var(--mint);color:var(--bg);cursor:pointer}
+#endgame-training button:disabled{opacity:.5}
+@media(max-width:560px){#endgame-training>div{grid-template-columns:1fr}}
+.eval-legend:not([hidden]){display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:6px}
+.game-report .retry-move{margin:0 6px 6px 0}
+.game-report .full-review:disabled{opacity:1;color:var(--muted);background:var(--panel);cursor:default}

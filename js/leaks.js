@@ -106,10 +106,12 @@ async function fetchGames(site, user, color) {
 
 // Public game metadata and moves only, without PGN comments or private headers.
 function sample(games,previous=[]){
-  const checks=new Map(previous.map(g=>[g.start.join(' '),g.checks]));
-  return games.map(({start,eco,outcome,notation,opponent,date})=>({
-    start,eco,outcome,notation,opponent,date,checks:checks.get(start.join(' '))
-  }));
+  // Games sharing an opening can have entirely different endings.
+  const prior=new Map(previous.map(g=>[(g.notation||g.start).join(' '),g]));
+  return games.map(({start,eco,outcome,notation,opponent,date,phases})=>{
+    const old=prior.get(notation.join(' '));
+    return {start,eco,outcome,notation,opponent,date,phases,checks:old?.checks,scores:old?.scores};
+  });
 }
 export function saveChecks(site,account){
   const current=linked(site);
@@ -354,7 +356,17 @@ export function leaks(course, deck, practice) {
         };
         results.append(button);
       }
-      if(checked)gameList(results,games,course.color,stop.signal);
+      if(checked){
+        const provider=site.value;
+        const account=syncing?linked(provider):null;
+        gameList(results,games,course.color,stop.signal,(game,scores,checks)=>{
+          if(!account)return;
+          const sample=account[course.color].sample.find(g=>g.notation?.join(' ')===game.notation.join(' '));
+          if(!sample)return;
+          Object.assign(sample,{scores,checks});
+          saveChecks(provider,account);
+        });
+      }
     } catch {
       if(file.hidden)archive.closest('details').open=true;
       report.textContent=retryMessage(site.value)+t('Не удалось загрузить партии. Проверьте имя или выберите PGN.','Could not load games. Check the username or import PGN.')+

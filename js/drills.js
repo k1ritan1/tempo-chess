@@ -7,7 +7,7 @@ import {memory} from './memory.js';
 
 // WDL snapshots from https://tablebase.lichess.ovh/standard?fen=...
 // Moves are scored from the successor's perspective: loss for a win, draw for a draw.
-export const endings = [
+const originals = [
   ["8/5k2/8/3PK3/8/8/8/8 w - - 0 1", "win", ["d5d6", "e5d6"],
     t("На d6 пешка под защитой короля e5. После d6 важно провести короля на e6 и поддержать d7.", "The king on e5 protects d6. After d6, get the king to e6 to support d7.")],
   ["8/k1P5/2K5/8/8/8/8/8 w - - 0 1", "win", ["c7c8r", "c6d7", "c6d6"],
@@ -30,7 +30,22 @@ export const endings = [
     t("Король сам закрывает пешке d3. Освободите это поле и сохраните защиту d2, например с e3.", "The king blocks its own pawn on d3. Clear that square while guarding d2, for example from e3.")],
   ["8/3k4/8/2KP4/8/8/8/8 b - - 0 1", "draw", ["d7c7"],
     t("На c7 король занимает оппозицию против c5 и контролирует d6. На d6 отвечайте ходом на d7.", "On c7 the king takes the opposition against c5 and guards d6. Meet d6 with a move to d7.")],
-].map(([fen,goal,answers,note])=>({
+  ["8/8/8/8/8/4K3/p6R/2k5 w - - 0 1", "win", ["h2a2"],
+    t("Ладья успевает взять пешку на a2. Король на c1 не защищает её.","Capture on a2 immediately. The king on c1 cannot protect the pawn.")],
+  ["8/8/8/8/8/6K1/p6R/1k6 w - - 0 1", "draw", ["h2a2", "h2h1", "h2d2", "h2e2", "h2f2", "h2g2", "h2h3", "h2h4", "h2h5", "h2h6", "h2h7", "h2h8", "g3f2", "g3g2", "g3f3", "g3h3", "g3f4", "g3g4", "g3h4"],
+    t("Король на b1 защищает пешку. Ладью можно отдать за пешку и перейти в ничейное окончание.","The king on b1 guards the pawn. Give up the rook for the pawn to draw.")],
+  ["8/8/8/8/8/5K2/p7/2k1B3 w - - 0 1", "draw", ["e1c3"],
+    t("Слон с c3 контролирует поле превращения a1.","From c3 the bishop covers the promotion square a1.")],
+];
+
+// File reflection preserves WDL here (no castling or en passant).
+const reflect=text=>text.replace(/[a-h](?=[1-8])/g,file=>'hgfedcba'['abcdefgh'.indexOf(file)]);
+const mirrors=originals.map(([fen,goal,answers,note])=>{
+ const [board,...state]=fen.split(' ');
+ const reversed=board.split('/').map(rank=>[...rank].reverse().join('')).join('/');
+ return [[reversed,...state].join(' '),goal,answers.map(reflect),reflect(note)];
+});
+export const endings = [...originals,...mirrors].map(([fen,goal,answers,note])=>({
   fen,answers,key:fen,goal,
   title:'Syzygy · '+(goal==='win'?t('Сохраните выигрыш','Keep the win'):t('Удержите ничью','Hold the draw')),
   note

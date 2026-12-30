@@ -1,3 +1,5 @@
+import {accuracyText,weightedMoves} from './accuracy.js';
+import {depth,depthPicker,levels,breakdown} from './review-settings.js';
 import {phases,timeline} from './phases.js';
 import {openingLab} from './opening-lab.js';
 import {Chess} from '../vendor/chess.js';
@@ -58,14 +60,21 @@ function positionKey(m,phase){
  return phase+' '+m.before.split(' ').slice(0,4).join(' ')+' '+m.san;
 }
 function mistakes(parent,games,signal,openStudy,persist,lab,train){
- add(parent,'h3',t('Ошибки по стадиям','Mistakes by phase'));
+ add(parent,'h3',t('Точность и ошибки по стадиям','Accuracy and mistakes by phase'));
  const scope=lab?add(parent,'select',null,'review-scope'):null;
  if(scope){
   scope.ariaLabel=t('Какие партии проверить','Games to review');
   scope.add(new Option(t('Все партии в выборке','All selected games'),'group'));
   scope.add(new Option(t('Партия на доске','Game on the board'),'game'));
  }
+ const picker=depthPicker(parent,()=>{lab?.busy(false);show()});
  const tabs=add(parent,'div',null,'phase-tabs');
+ const counts=add(parent,'p',null,'review-counts');
+ const severity=add(parent,'select',null,'review-severity');
+ severity.ariaLabel=t('Тип потери','Error type');
+ severity.add(new Option(t('Все типы','All types'),'0'));
+ levels.slice(1).forEach((name,index)=>severity.add(new Option(name,index+1)));
+ severity.onchange=show;
  const stats=add(parent,'small');
  const caption=add(parent,'p');
  caption.setAttribute('role','status');
@@ -73,57 +82,66 @@ function mistakes(parent,games,signal,openStudy,persist,lab,train){
  const list=add(parent,'section',null,'phase-errors');
  const info=add(parent,'details');
  add(info,'summary',t('Как считаются ошибки','How mistakes are counted'));
- add(info,'small',t('Stockfish, глубина 10. Ошибка — потеря от 0,7 пешки. Считаем только ваши проверенные ходы. Дебют заканчивается после 10-го хода или размена ферзей. Эндшпиль начинается, когда у обеих сторон вместе осталось не более 26 очков фигур без пешек или до 32 без ферзей. Это приблизительная граница.','Stockfish depth 10. A mistake costs at least 0.7 pawns. Only your checked moves count. Opening ends after move 10 or when both queens are gone. Endgame starts at 26 points of combined non-pawn material, or 32 without queens. This is an approximation.'));
+ add(info,'small',t('Точность по модели Lichess. Сравниваем ваш ход с лучшим на выбранной глубине. Потеря шансов на победу от 5, 10 и 15 процентных пунктов означает неточность, ошибку и зевок соответственно. При смене глубины нужен новый расчёт. Считаем только ваши проверенные ходы. Дебют заканчивается после 10-го хода или размена ферзей. Эндшпиль начинается, когда у обеих сторон вместе осталось не более 26 очков фигур без пешек или до 32 без ферзей. Это приблизительная граница.','Lichess-style accuracy compares your move with the best move at the selected depth. Win probability drops of 5, 10 and 15 percentage points indicate inaccuracies, mistakes and blunders. Changing depth requires a new search. Only your checked moves count. Opening ends after move 10 or when both queens are gone. Endgame starts at 26 points of combined non-pawn material, or 32 without queens. This is an approximation.'));
  if(games.some(g=>!g.notation))add(parent,'small',t('У части партий сохранено только начало. Обновите профиль для полного разбора.','Some games only have opening moves. Refresh your profile for complete games.'));
  let phase=-1,runner;
  const selected=()=>scope?.value==='game'?[lab.active()]:games;
  const buttons=[t('Все стадии','All phases'),...phases].map((name,i)=>{
   const tab=add(tabs,'button',name);
+  add(tab,'strong');
   add(tab,'small');
   tab.onclick=()=>{phase=i-1;show()};
   return tab;
  });
  function show(){
-  const totals=buttons.map(()=>({checked:0,total:0,bad:0}));
+  const totals=buttons.map(()=>({checked:0,total:0,bad:0,rows:[]}));
   const errors=new Map();
   for(const g of selected()){
+   const rows=weightedMoves(g.marks,+picker.value);
    if(!g.phases)historyOf(g);
    for(let i=g.color==='white'?0:1;i<g.phases.length;i+=2){
     const stage=Number(g.phases[i]);
-    const suggested=g.checks[i];
+    const suggested=rows[i]&&g.checks[i];
     for(const total of [totals[0],totals[stage+1]]){
      total.total++;
-     if(typeof suggested==='string')total.checked++;
+     if(rows[i]){total.checked++;total.rows.push(rows[i])}
      if(suggested)total.bad++;
     }
-    if(!suggested||(phase>=0&&phase!==stage))continue;
+    if(!suggested||(phase>=0&&phase!==stage)||(+severity.value&&rows[i].level!==+severity.value))continue;
     const m=historyOf(g)[i];
     const key=positionKey(m,stage);
-    if(!errors.has(key))errors.set(key,{m,color:g.color,suggested,count:0,name:opening(g),stage,game:g});
+    if(!errors.has(key))errors.set(key,{m,level:rows[i].level,color:g.color,suggested,count:0,name:opening(g),stage,game:g});
     errors.get(key).count++;
    }
   }
   buttons.forEach((tab,i)=>{
-   const {bad,checked}=totals[i];
+   const {checked}=totals[i];
    tab.setAttribute('aria-pressed',String(i===phase+1));
    tab.disabled=!!runner;
-   tab.querySelector('small').textContent=checked?bad+' / '+checked+' · '+percent.format(bad/checked):'—';
+   tab.querySelector('strong').textContent=accuracyText(totals[i].rows);
+   tab.querySelector('small').textContent=t('Проверено ','Checked ')+checked+' / '+totals[i].total;
   });
+  picker.disabled=!!runner;
+  counts.textContent=t('Точность','Accuracy')+' · '+accuracyText(totals[phase+1].rows)+' · '+breakdown(totals[phase+1].rows);
   if(scope)scope.disabled=!!runner;
   const {checked,total,bad}=totals[phase+1];
-  stats.textContent=t('Ошибки / проверенные ходы','Mistakes / checked moves')+' · '+t('Проверено','Checked')+' '+checked+' / '+total;
-  if(!runner)caption.textContent=!total?t('В этой стадии нет ваших ходов.','No moves from this phase.'):checked===total&&!bad?t('Ошибок от 0,7 пешки не найдено.','No losses of 0.7 pawns or more.'):'';
+  stats.textContent=t('Проверено','Checked')+' '+checked+' / '+total;
+  if(!runner)caption.textContent=!total?t('В этой стадии нет ваших ходов.','No moves from this phase.'):checked===total&&!bad?t('Неточностей и ошибок нет.','No inaccuracies or mistakes.'):'';
   button.hidden=!runner&&checked===total;
   button.textContent=runner?t('Остановить','Stop'):checked?t('Продолжить анализ','Continue analysis'):t('Проверить ходы','Check moves');
   list.replaceChildren();
   lab?.mark();
   const ordered=[...errors.values()].sort((a,b)=>b.count-a.count);
-  if(!ordered.length)return;
+  severity.hidden=!bad;
+  if(!ordered.length){
+   if(bad&&!runner)caption.textContent=t('В этой категории нет позиций.','No positions in this category.');
+   return;
+  }
   const practise=add(list,'button',t('Тренировать ошибки','Practise mistakes')+' · '+ordered.length,'train-errors');
   practise.onclick=()=>train(ordered);
   for(const item of ordered.slice(0,lab?ordered.length:6)){
    const {m,count,color,suggested,name,stage}=item;
-   const row=add(list,'button',phases[stage]+' · '+name,'error-move');
+   const row=add(list,'button',levels[item.level]+' · '+phases[stage]+' · '+name,'error-move');
    add(row,'small',sides[color]+' · '+m.before.split(' ')[5]+(color==='white'?'. ':'… ')+m.san+' → '+suggested+' · ×'+count);
    row.onclick=()=>openStudy(m.before,color,row);
    if(lab)add(list,'button',t('Тренировать позицию','Practise position'),'train-one').onclick=()=>train([item]);
@@ -149,7 +167,7 @@ function mistakes(parent,games,signal,openStudy,persist,lab,train){
      const stage=Number(g.phases[index]);
      if(phase>=0&&stage!==phase)continue;
      if(!fullGame&&!own(g,index))continue;
-     if(typeof g.checks[index]==='string'&&(!fullGame||Number.isFinite(g.scores[index])))continue;
+     if(g.marks[index]?.[0]===+picker.value&&typeof g.checks[index]==='string'&&(!fullGame||Number.isFinite(g.scores[index])))continue;
      const key=fullGame?index:positionKey(m,stage);
      if(!unique.has(key))unique.set(key,{m,refs:[]});
      unique.get(key).refs.push({g,index});
@@ -158,17 +176,18 @@ function mistakes(parent,games,signal,openStudy,persist,lab,train){
    const queue=[...unique.values()].sort((a,b)=>b.refs.length-a.refs.length);
    for(let offset=0;offset<queue.length;offset+=15){
     const batch=queue.slice(offset,offset+15);
-    const scores=[];
+    const scores=[],marks=[];
     const found=await evaluateMoves(batch.map(x=>x.m),runner.signal,n=>{
      lab?.progress(offset+n,queue.length);
      caption.textContent=t('Анализ','Analyzing')+' · '+(offset+n)+' / '+queue.length;
-    },(i,score)=>scores[i]=score);
+    },(i,score,mark)=>{scores[i]=score;marks[i]=mark},+picker.value);
     runner.signal.throwIfAborted();
     for(const [i,item] of batch.entries()){
      const suggestion=found.find(x=>x.m===item.m)?.suggested||'';
      for(const {g,index} of item.refs){
       g.checks[index]=suggestion;
       g.scores[index]=scores[i];
+      g.marks[index]=marks[i];
      }
     }
     persist();
@@ -223,6 +242,7 @@ export function gameReport(root,openStudy){
     for(const game of account[color]?.sample||[]){
      game.checks??=[];
      game.scores??=[];
+     game.marks??=[];
      if(game.outcome!=='unknown')games.push({...game,color,site});
     }
    }

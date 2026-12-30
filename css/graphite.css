@@ -521,3 +521,32 @@ body .tool-page input[type=file]::file-selector-button{
 .eval-legend:not([hidden]){display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:6px}
 .game-report .retry-move{margin:0 6px 6px 0}
 .game-report .full-review:disabled{opacity:1;color:var(--muted);background:var(--panel);cursor:default}
+
+.review-depth{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;font-size:14px}
+.review-depth select{width:auto;min-width:78px;background:var(--panel-2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit}
+.game-report .phase-tabs strong{display:block;font-size:1.45em;font-variant-numeric:tabular-nums;margin:4px 0}
+.game-report .review-counts{font-variant-numeric:tabular-nums;line-height:1.6}
+
+.tx-tools,.tx-tools label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tx-tools{padding-block:10px;border-block:1px solid var(--line);font-size:15px;min-height:64px}
+.tx-tools label{margin-right:auto;color:var(--muted)}
+.tx-tools :is(button,select),#filter-patterns{font:inherit;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 14px;min-height:42px}
+.tx-tools button{cursor:pointer;color:var(--mint)}
+.tx-tools button:hover,.tx-tools select:hover,#filter-patterns:focus{border-color:var(--mint)}
+.tx-hero .ttile b,.tx-home .tx-pat small{font-variant-numeric:tabular-nums}
+.tx-home #stats .ttile b{color:var(--mint);font-size:23px}
+.tx-home #stats .tx-small{margin-top:10px}
+.tx-home #patterns [hidden]{display:none}
+#filter-patterns{width:100%;display:block}
+.tx-home #patterns .tx-group{color:var(--mint);font-size:15px;margin-top:24px}
+.tx-home #patterns .tx-pat small{margin-top:auto}
+.tx-home #patterns .tx-pat .mbar{margin-top:3px}
+.tx-home #patterns .tx-pat:focus-visible{outline:2px solid var(--mint)}
+@media(max-width:560px){
+ .tx-tools{display:grid;grid-template-columns:auto 1fr;min-height:112px;font-size:14px}
+ .tx-tools label{grid-column:1/-1;width:100%;justify-content:space-between}
+ .tx-tools :is(button,select){padding:8px}
+}
+.tx-tools #session-size{width:auto;min-width:90px}
+.tx-tools label{flex-wrap:nowrap}
+.game-report .review-severity{margin-bottom:10px}

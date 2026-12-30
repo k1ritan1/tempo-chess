@@ -1,3 +1,6 @@
+import {accuracyText,weightedMoves} from './accuracy.js';
+import {depth,depthPicker,levels,breakdown} from './review-settings.js';
+import {assessment} from './accuracy.js';
 import {phases,timeline} from './phases.js';
 import {keepFindings} from './game-drills.js';
 import {Chess} from '../vendor/chess.js';
@@ -37,13 +40,13 @@ function variation(fen,{score,pv,move}){
 }
 
 // Both searches start from the same side, so their scores have the same sign.
-export async function evaluateMoves(moves,signal,progress,onScore){
+export async function evaluateMoves(moves,signal,progress,onScore,limit=depth()){
   const worker=new Worker(new URL('../vendor/stockfish-17.1-lite-single.js',import.meta.url));
   function run(commands,until){
     return new Promise((resolve,reject)=>{
       signal.throwIfAborted();
       const abort=()=>finish(new Error('cancelled'));
-      const timer=setTimeout(()=>finish(new Error('timeout')),15000);
+      const timer=setTimeout(()=>finish(new Error('timeout')),limit>14?180000:30000);
       let score,pv=[];
       function finish(error,value){
         clearTimeout(timer);
@@ -70,16 +73,17 @@ export async function evaluateMoves(moves,signal,progress,onScore){
     for(const [i,m] of moves.entries()){
       progress(i+1,moves.length);
       const position='position fen '+m.before;
-      const best=await run([position,'go depth 10'],'bestmove ');
+      const best=await run([position,'go depth '+limit],'bestmove ');
       const actual=m.from+m.to+(m.promotion||'');
-      const played=best.move===actual?best:await run([position,'go depth 10 searchmoves '+actual],'bestmove ');
+      const played=best.move===actual?best:await run([position,'go depth '+limit+' searchmoves '+actual],'bestmove ');
       if(played.move!==actual||!best.score||!played.score)throw Error('search');
       const loss=numeric(best.score)-numeric(played.score);
       // Positive scores always favour White on the plot.
-      onScore?.(i,(m.color==='w'?1:-1)*numeric(played.score));
-      if(loss<70)continue;
+      const mark=assessment(numeric(best.score),numeric(played.score),limit);
+      onScore?.(i,(m.color==='w'?1:-1)*numeric(played.score),mark);
+      if(!mark[2])continue;
       const suggested=new Chess(m.before).move({from:best.move.slice(0,2),to:best.move.slice(2,4),promotion:best.move[4]});
-      findings.push({m,lines:[variation(m.before,played),variation(m.before,best)],suggested:suggested.san,loss,mate:best.score.mate||played.score.mate});
+      findings.push({m,depth:limit,level:mark[2],lines:[variation(m.before,played),variation(m.before,best)],suggested:suggested.san,loss,mate:best.score.mate||played.score.mate});
     }
     return findings.sort((a,b)=>b.loss-a.loss);
   }finally{worker.terminate()}
@@ -89,8 +93,9 @@ export function gameList(parent,games,color,signal,onReview){
   const heading=document.createElement('h3');
   heading.textContent=t('Разобрать со Stockfish','Review with Stockfish');
   const hint=document.createElement('p');
-  hint.textContent=t('Все ваши ходы до конца партии. Глубина 10. Нажмите на результат, чтобы открыть позицию.','All your moves through the end of the game. Depth 10. Select a result to open the position.');
+  hint.textContent=t('Чем больше глубина, тем дольше анализ. Выберите результат, чтобы открыть позицию.','Greater depth takes longer. Choose a result to open the position.');
   parent.append(heading,hint);
+  const picker=depthPicker(parent);
   const outcomes={win:t('Победа','Win'),draw:t('Ничья','Draw'),loss:t('Поражение','Loss'),unknown:t('Без результата','Unfinished')};
   for(const [i,game] of games.entries()){
     const button=document.createElement('button');
@@ -100,20 +105,26 @@ export function gameList(parent,games,color,signal,onReview){
       const buttons=[...parent.querySelectorAll('button')];
       buttons.forEach(b=>b.disabled=true);
       try{
-        const scores=[];
-        const all=await evaluateMoves(game.history,signal,(n,total)=>panel.textContent=t('Анализ','Analyzing')+' · '+n+'/'+total,(i,score)=>scores[i]=score);
+        picker.disabled=true;
+        const scores=[],marks=[],limit=+picker.value;
+        const all=await evaluateMoves(game.history,signal,(n,total)=>panel.textContent=t('Анализ','Analyzing')+' · '+n+'/'+total,(i,score,mark)=>{scores[i]=score;marks[i]=mark},limit);
         const findings=all.filter(x=>x.m.color===color[0]);
         const answers=new Map(all.map(x=>[x.m,x.suggested]));
-        onReview?.(game,scores,game.history.map(m=>answers.get(m)||''));
+        onReview?.(game,scores,game.history.map(m=>answers.get(m)||''),marks);
         panel.replaceChildren();
         const phaseOf=m=>Number(game.phases[(Number(m.before.split(' ')[5])-1)*2+(m.color==='b'?1:0)]);
         const summary=document.createElement('p');
-        summary.textContent=t('Ошибки / ходы','Mistakes / moves')+' · '+phases.map((name,i)=>name+' '+findings.filter(x=>phaseOf(x.m)===i).length+'/'+game.moves.filter(m=>phaseOf(m)===i).length).join(' · ');
+        const rows=weightedMoves(marks,limit);
+        summary.append('Stockfish · '+limit+' · '+t('Точность','Accuracy'));
+        [t('Вся партия','Full game'),...phases].forEach((name,i)=>{
+          const own=rows.filter((_,j)=>game.history[j].color===color[0]&&(!i||+game.phases[j]===i-1));
+          if(own.length)summary.append(document.createElement('br'),name+' · '+accuracyText(own)+' · '+breakdown(own));
+        });
         panel.append(summary);
-        if(!findings.length)panel.append(t('Потерь от 0,7 пешки на проверенных ходах не найдено.','No losses of 0.7 pawns or more found in the moves checked.'));
-        for(const {m,suggested,loss,mate,lines} of findings){
+        if(!findings.length)panel.append(t('Неточностей и ошибок нет.','No inaccuracies or mistakes.'));
+        for(const {m,suggested,loss,mate,lines,level} of findings){
           const link=document.createElement('button');
-          link.textContent=phases[phaseOf(m)]+' · '+m.before.split(' ')[5]+(m.color==='w'?'. ':'… ')+m.san+' → '+suggested+' · '+(mate?t('Мат в расчёте','Mate line'):'−'+(loss/100).toFixed(2));
+          link.textContent=levels[level]+' · '+phases[phaseOf(m)]+' · '+m.before.split(' ')[5]+(m.color==='w'?'. ':'… ')+m.san+' → '+suggested+' · '+(mate?t('Мат в расчёте','Mate line'):'−'+(loss/100).toFixed(2));
           link.onclick=()=>study(m.before,color);
           const comparison=document.createElement('details');
           comparison.className='move-comparison';
@@ -127,7 +138,7 @@ export function gameList(parent,games,color,signal,onReview){
             comparison.append(row);
           });
           const caption=document.createElement('small');
-          caption.textContent=t('Оценка за сторону, которая ходит. Глубина 10.','Scores favour the side to move when positive. Depth 10.');
+          caption.textContent=t('Оценка за сторону, которая ходит. Глубина ','Scores favour the side to move when positive. Depth ')+limit;
           comparison.append(caption);
           panel.append(link,comparison);
         }
@@ -148,7 +159,7 @@ export function gameList(parent,games,color,signal,onReview){
           panel.append(save);
         }
       }catch{panel.textContent=t('Движок недоступен. Повторите анализ.','Engine unavailable. Try again.')}
-      finally{buttons.forEach(b=>b.disabled=false)}
+      finally{picker.disabled=false;buttons.forEach(b=>b.disabled=false)}
     };
     parent.append(button,panel);
   }

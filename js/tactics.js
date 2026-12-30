@@ -19,6 +19,22 @@ import { startTimer } from './timer.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const size=$('#session-size');
+const batchSize=()=>Number(size.value);
+$('#size-label').textContent=t('Задач в серии','Round size');
+$('#jump-patterns').textContent=t('По темам','By theme');
+$('#jump-syzygy').textContent=t('Практика Syzygy','Syzygy practice');
+const search=$('#filter-patterns');
+search.placeholder=t('Найти тему','Find a theme');
+search.setAttribute('aria-label',search.placeholder);
+$('#no-patterns').textContent=t('Нет таких тем. Попробуйте другой запрос.','No matches. Try another search.');
+$('#jump-patterns').onclick=()=>{search.focus();search.scrollIntoView({block:'center'})};
+$('#jump-syzygy').onclick=()=>{
+ const box=$('#endgame-training');
+ box.open=true;
+ box.querySelector('#syzygy-go').focus({preventScroll:true});
+ box.scrollIntoView({block:'center'});
+};
 const DAY = 86400000;
 const settings = getSettings();
 applyTheme(settings);
@@ -47,8 +63,21 @@ if (OWN) Object.assign(P, OWN.puzzles);       // own: [startFen, moves, level, '
 if (POS) Object.assign(P, POS.puzzles);
 
 // every trainable section: base patterns plus the personalised ones
+const topicNames={
+  hangingPiece:'Незащищённая фигура',fork:'Вилка',pin:'Связка',skewer:'Сквозное нападение',
+  discoveredAttack:'Вскрытое нападение',doubleCheck:'Двойной шах',trappedPiece:'Ловля фигуры',
+  mateIn1:'Мат в один ход',backRankMate:'Мат на последней горизонтали',smotheredMate:'Спёртый мат',
+  mateIn2:'Мат в два хода',mateIn3:'Мат в три хода',anastasiaMate:'Мат Анастасии',
+  arabianMate:'Арабский мат',hookMate:'Мат крюком',bodenMate:'Мат Бодена',doubleBishopMate:'Мат двумя слонами',
+  capturingDefender:'Уничтожение защитника',deflection:'Отвлечение',attraction:'Завлечение',
+  clearance:'Освобождение поля',interference:'Перекрытие',intermezzo:'Промежуточный ход',
+  xRayAttack:'Рентген',sacrifice:'Жертва',quietMove:'Тихий ход',defensiveMove:'Защита',
+  kingsideAttack:'Атака на королевском фланге',exposedKing:'Открытый король',promotion:'Превращение пешки',
+  advancedPawn:'Продвинутая пешка',zugzwang:'Цугцванг',endgame:'Тактика в эндшпиле'
+};
+const groupsRu={Basics:'Основы',Mates:'Маты',Combinations:'Комбинации',Attack:'Атака',Endgame:'Эндшпиль'};
 const SECTIONS = {};
-for (const l of LESSONS) SECTIONS[l.id] = { ...l, kind: 'pattern', pool: THEME_IDS[l.id] || [] };
+for (const l of LESSONS) SECTIONS[l.id] = { ...l, name:t(topicNames[l.id]||l.name,l.name), kind: 'pattern', pool: THEME_IDS[l.id] || [] };
 if (OWN) {
   for (const o of OWN.sections) {
     const pool = [...o.ids.tactic, ...o.ids.defend, ...o.ids.positional];
@@ -71,6 +100,8 @@ function loadState() {
   catch { return { rating: 1400, srs: {}, themes: {}, learned: {}, wood: null, log: [], spot: { best: 0 } }; }
 }
 let st = loadState();
+if([...size.options].some(o=>+o.value===st.batchSize))size.value=st.batchSize;
+size.onchange=()=>{st.batchSize=batchSize();save();home()};
 const save = () => { try { persist(KEY, JSON.stringify(st)); } catch {} };
 const themesOf = id => P[id][3].split(' ');
 const ratingOf = id => P[id][2];
@@ -292,7 +323,11 @@ function next() {
   const s = session;
   if (s.i >= s.queue.length) return endSession();
   const id = s.queue[s.i];
-  setProgress(s.i, s.queue.length, s.opts.counter?.(s) );
+  const attempted=new Set(s.results.map(r=>r.id));
+  const total=new Set(s.queue).size;
+  const repeat=attempted.has(id);
+  const progress=repeat?t('Повтор','Retry')+' · '+attempted.size+'/'+total:(attempted.size+1)+'/'+total;
+  setProgress(attempted.size,total,s.opts.counter?.(s)??progress);
   const isReview = !!st.srs[id] && s.kind !== 'learn';
   startPuzzle(id, {
     showTheme: s.opts.showTheme ? true : false,
@@ -305,7 +340,7 @@ function next() {
       schedule(id, r.ok);
       st.log.push({ id, ok: r.ok, ms: r.ms, t: Date.now(), k: s.kind }); if (st.log.length > 400) st.log.splice(0, st.log.length - 400);
       // missed: comes back 3 puzzles later in this session (retrieval practice), once
-      if (!r.ok && s.kind !== 'woodpecker' && (s.kind!=='endgame'||s.results.filter(x=>x.id===id).length===1) && !s.queue.slice(s.i + 1).includes(id)) s.queue.splice(Math.min(s.queue.length, s.i + 4), 0, id);
+      if (!r.ok && s.kind !== 'woodpecker' && s.results.filter(x=>x.id===id).length===1 && !s.queue.slice(s.i + 1).includes(id)) s.queue.splice(Math.min(s.queue.length, s.i + 4), 0, id);
       s.opts.after?.(r);
       save();
       setActions([{ label: s.i + 1 >= s.queue.length ? t('Итоги →','Finish →') : t('Дальше →','Next →'), cls: 'primary', onClick: () => { s.i++; next(); } }]);
@@ -314,7 +349,10 @@ function next() {
   });
 }
 function endSession() {
-  const s = session; const n = s.results.length; const ok = s.results.filter(r => r.ok).length;
+  const s = session;
+  // A retry reinforces the move but cannot turn a miss into a first-try success.
+  s.results=s.results.filter((r,i,all)=>all.findIndex(x=>x.id===r.id)===i);
+  const n = s.results.length; const ok = s.results.filter(r => r.ok).length;
   const mins = ((Date.now() - s.started) / 60000).toFixed(1);
   if (ok / Math.max(1, n) >= 0.8 && settings.confetti) confetti();
   s.opts.onEnd?.(s);
@@ -337,13 +375,13 @@ function endSession() {
 
 // ---------------------------------------------------------------- modes
 function mixed() {
-  const due = dueIds().slice(0, 8);
+  const due = dueIds().slice(0, Math.ceil(batchSize()*.4));
   const ids = [...due];
   let lastTheme = null;
   const avoid = new Set(ids);
   const personal = Object.values(SECTIONS).filter(x => x.kind !== 'pattern');
   let guard = 0;
-  while (ids.length < 20 && guard++ < 200) {
+  while (ids.length < batchSize() && guard++ < batchSize()*10) {
     let id = null, t = null;
     if (personal.length && Math.random() < 0.45) {
       // the player's own openings first (more where they make more mistakes), then mistake patterns, then master positions
@@ -356,6 +394,12 @@ function mixed() {
     ids.splice((Math.random() * (ids.length + 1)) | 0, 0, id);   // interleave new with reviews
     avoid.add(id); lastTheme = t;
   }
+  if(ids.length<batchSize()){
+    for(const id of Object.keys(st.srs).filter(id=>P[id]&&!avoid.has(id)).sort((a,b)=>st.srs[a].due-st.srs[b].due)){
+      ids.push(id);
+      if(ids.length===batchSize())break;
+    }
+  }
   runSession('mixed', ids, { showTheme: false, again: mixed });
 }
 
@@ -364,20 +408,24 @@ function learnTheme(t, sub) {
   const seen = seenIds();
   const all = !sub ? L.pool : L.kind === 'opening' ? L.ids[sub] : L.pool.filter(id => themesOf(id).includes(sub));
   const personal = L.kind === 'opening' || L.kind === 'mistake';
-  let pool = all.filter(id => !seen.has(id));
-  // personal sets are small: when everything has been seen, go round again starting with the ones you got wrong
-  if (!pool.length && personal) pool = [...all].sort((a, b) => (st.srs[a]?.lvl ?? 0) - (st.srs[b]?.lvl ?? 0));
+  const pool = all.filter(id => !seen.has(id));
+  // Prefer unseen positions, then fill the round with reviews.
+
   let ids = [];
-  const n = L.kind === 'positional' ? 6 : personal ? 8 : 10;
+  const n = Math.min(batchSize(),all.length);
   if (personal) {
     // easier first, but never in a fixed order
     ids = [...pool].sort((a, b) => ratingOf(a) + Math.random() * 250 - ratingOf(b) - Math.random() * 250).slice(0, n);
   } else {
     // a gentle ramp: from below your rating up to it
     const pickNear = r => { let best = null; for (const id of pool) if (!best || Math.abs(ratingOf(id) - r) < Math.abs(ratingOf(best) - r)) best = id; if (best) pool.splice(pool.indexOf(best), 1); return best; };
-    for (let k = 0; k < n; k++) { const id = pickNear(st.rating - 350 + k * 45 + (Math.random() - 0.5) * 60); if (id) ids.push(id); }
+    for (let k = 0; k < n; k++) { const id = pickNear(st.rating - 350 + k * 400 / n + (Math.random() - 0.5) * 60); if (id) ids.push(id); }
   }
-  if (!ids.length) { toast('You have seen every exercise in this section — they will come back as reviews in mixed training.'); return; }
+  if(ids.length<n){
+    const reviews=all.filter(id=>seen.has(id)&&!ids.includes(id)).sort((a,b)=>st.srs[a].due-st.srs[b].due);
+    ids.push(...reviews.slice(0,n-ids.length));
+  }
+  if(!ids.length)return;
   const name = !sub ? L.name : L.kind === 'opening' ? `${OWN_KINDS[sub].name} · ${L.name}` : `${LESSON_BY_ID[sub]?.name || sub} in the ${L.name}`;
   const pass = s => s.results.filter(r => r.ok).length >= Math.ceil(s.results.length * 0.6);
   runSession('learn', ids, {
@@ -423,7 +471,7 @@ function openWoodSheet() {
 }
 function woodRun() {
   const w = st.wood;
-  const ids = w.set.slice(w.idx, w.idx + 20);
+  const ids = w.set.slice(w.idx, w.idx + batchSize());
   const resumeAt = w.idx;
   runSession('woodpecker', ids, {
     showTheme: false, autoNext: true,
@@ -437,47 +485,60 @@ function woodRun() {
 // Spot the pattern: 8 seconds to name the motif
 const SPOT = ['fork', 'pin', 'skewer', 'discoveredAttack', 'doubleCheck', 'backRankMate', 'smotheredMate', 'deflection', 'attraction', 'trappedPiece', 'hangingPiece', 'capturingDefender', 'promotion', 'interference', 'clearance', 'intermezzo'];
 function spot() {
+  const limit=batchSize();
+  const used=new Set();
   let streak = 0, n = 0, right = 0;
   show('play');
   const round = () => {
     n++;
-    const t = SPOT[(Math.random() * SPOT.length) | 0];
-    const pool = (THEME_IDS[t] || []).filter(id => Math.abs(ratingOf(id) - st.rating) < 400);
-    const id = pool[(Math.random() * pool.length) | 0];
+    const themes=SPOT.filter(key=>THEME_IDS[key]?.some(id=>!used.has(id)));
+    const theme=themes[Math.floor(Math.random()*themes.length)];
+    const remaining=THEME_IDS[theme].filter(id=>!used.has(id));
+    const near=remaining.filter(id=>Math.abs(ratingOf(id)-st.rating)<400);
+    const pool=near.length?near:remaining;
+    const id=pool[Math.floor(Math.random()*pool.length)];
+    used.add(id);
     const tags = themesOf(id);
-    const correct = SPOT.find(x => tags.includes(x)) || t;
+    const correct = SPOT.find(x => tags.includes(x)) || theme;
     const distract = SPOT.filter(x => !tags.includes(x)).sort(() => Math.random() - 0.5).slice(0, 3);
     const options = [correct, ...distract].sort(() => Math.random() - 0.5);
-    setProgress(n - 1, 20, ` ${streak}`);
+    setProgress(n-1,limit);
     startPuzzle(id, { showTheme: false, keepPrompt: true, prompt: 'What pattern wins here?', onDone: () => {} });
     setActions([]);
     const box = $('#tx-options'); box.classList.remove('hidden');
     let left = 8, answered = false;
-    const timer = setInterval(() => { left--; $('#tx-note').innerHTML = `<p class="tx-timer">${'●'.repeat(Math.max(0, left))}${'○'.repeat(8 - Math.max(0, left))}</p>`; if (left <= 0) answer(null); }, 1000);
-    box.innerHTML = options.map(o => `<button class="tx-opt" data-o="${o}">${LESSON_BY_ID[o].icon} ${esc(LESSON_BY_ID[o].name)}</button>`).join('');
+    const activePuzzle=cur;
+    const timer = setInterval(() => { if(cur!==activePuzzle)return clearInterval(timer); left--; $('#tx-note').innerHTML = `<p class="tx-timer">${'●'.repeat(Math.max(0, left))}${'○'.repeat(8 - Math.max(0, left))}</p>`; if (left <= 0) answer(null); }, 1000);
+    box.innerHTML = options.map(o => `<button class="tx-opt" data-o="${o}">${LESSON_BY_ID[o].icon} ${esc(SECTIONS[o].name)}</button>`).join('');
     const answer = async o => {
       if (answered) return; answered = true; clearInterval(timer);
       const ok = o === correct;
       if (ok) { streak++; right++; buzz('done'); } else { streak = 0; buzz('wrong'); }
       st.spot.best = Math.max(st.spot.best || 0, streak); save();
       box.querySelectorAll('.tx-opt').forEach(b => b.classList.add(b.dataset.o === correct ? 'right' : b.dataset.o === o ? 'wrong' : 'dim'));
-      setPrompt(ok ? `✓ ${esc(LESSON_BY_ID[correct].name)}!` : `✗ It was a <b>${esc(LESSON_BY_ID[correct].name.toLowerCase())}</b> — watch:`, ok ? 'good' : 'bad');
+      setPrompt(ok ? `✓ ${esc(SECTIONS[correct].name)}!` : `✗ It was a <b>${esc(SECTIONS[correct].name.toLowerCase())}</b> — watch:`, ok ? 'good' : 'bad');
       cur.failed = true; await reveal();
       setTag(tagChips(id, true));
       box.classList.add('hidden');
-      setActions([{ label: n >= 20 ? 'Finish' : 'Next →', cls: 'primary', onClick: () => n >= 20 ? done() : round() }]);
+      setActions([{ label: n >= limit ? 'Finish' : 'Next →', cls: 'primary', onClick: () => n >= limit ? done() : round() }]);
     };
     box.querySelectorAll('.tx-opt').forEach(b => b.onclick = () => answer(b.dataset.o));
   };
-  const done = () => { $('#tx-options').classList.add('hidden'); cur = null; setTag(''); setNote(`<p><b>${right}/20</b> patterns spotted. Best streak ever: <b>${st.spot.best}</b>.</p>`); setPrompt(''); setActions([{ label: 'Back to tactics', cls: 'primary', onClick: home }, { label: 'Play again', onClick: spot }]); };
+  const done = () => { $('#tx-options').classList.add('hidden'); cur = null; setTag(''); setNote(`<p><b>${right}/${limit}</b> patterns spotted. Best streak ever: <b>${st.spot.best}</b>.</p>`); setPrompt(''); setActions([{ label: 'Back to tactics', cls: 'primary', onClick: home }, { label: 'Play again', onClick: spot }]); };
   round();
 }
 
 // ---------------------------------------------------------------- views
+let homeScroll=0,returnTopic;
 function show(view) {
+  if(view!=='home'&&!$('#home').classList.contains('hidden')){
+    homeScroll=window.scrollY;
+    returnTopic=document.activeElement?.dataset.t;
+  }
   for (const v of ['home', 'lesson', 'play']) $('#' + v).classList.toggle('hidden', v !== view);
   if (view === 'play') requestAnimationFrame(() => cg.redrawAll());
-  window.scrollTo(0, 0);
+  if(view==='home'&&returnTopic)document.querySelector('[data-t="'+CSS.escape(returnTopic)+'"]')?.focus({preventScroll:true});
+  window.scrollTo(0,view==='home'?homeScroll:0);
 }
 function suggestions(){
   const pick=recommend(st.log,P,LESSON_BY_ID,THEME_IDS,st.rating);
@@ -512,11 +573,11 @@ function setupDrills(){
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
       const items=await courseDrills(select.value);
       if(!items.length)return toast(t('Нет подходящих позиций. Выберите другой курс.','No matching positions. Try another course.'));
-      playDrills(queue(items).slice(0,8));
+      playDrills(queue(items).slice(0,batchSize()));
     }catch{toast(t('Не удалось открыть курс','Could not load the course'))}
     finally{start.disabled=select.disabled=launch.disabled=false;reset()}
   };
-  launch.onclick=()=>playDrills(endingQueue());
+  launch.onclick=()=>playDrills(endingQueue().slice(0,batchSize()));
 }
 function personalPractice(){
   const button=$('#game-drills');
@@ -526,7 +587,7 @@ function personalPractice(){
   const data=drillHistory();
   const due=saved.filter(item=>data[item.key]?.due<=Date.now());
   const pending=[...due,...saved.filter(item=>!data[item.key])];
-  const batch=(pending.length?pending:saved).slice(0,8);
+  const batch=(pending.length?pending:saved).slice(0,batchSize());
   button.textContent=t('Мои партии','My games')+' · '+(pending.length?
     t('К разбору','To practise')+' '+pending.length:t('Повторить','Review'))+' →';
   button.onclick=()=>playDrills(batch);
@@ -550,7 +611,7 @@ function playDrills(items){
     const options=chess.moves({verbose:true}).filter(m=>item.answers.includes(uciOf(m)));
     const best=options.find(m=>uciOf(m)===item.answers[0])||options[0];
     const side=color==='white'?t('Ход белых','White to move'):t('Ход чёрных','Black to move');
-    const target=item.engine?t('Найдите ход Stockfish на глубине 10.','Find the move Stockfish chose at depth 10.'):item.goal?t('Найдите ход, сохраняющий результат.','Find a move that preserves the result.'):t('Сыграйте ход из курса.','Play a move from the course.');
+    const target=item.engine?t('Найдите ход, выбранный Stockfish.','Find the move Stockfish chose.'):item.goal?t('Найдите ход, сохраняющий результат.','Find a move that preserves the result.'):t('Сыграйте ход из курса.','Play a move from the course.');
     cur={id:'drill:'+index,chess,color,drill:move,moves:item.answers,ply:0};
     setProgress(index,items.length);
     setTag('<span class="tx-tag">'+esc(item.title)+'</span>');
@@ -646,7 +707,7 @@ function missedPractice() {
   const start = document.createElement('button');
   start.className = 'bbtn primary';
   start.textContent = t('Повторить ошибки','Retry mistakes');
-  start.onclick = ()=> runSession('mistakes',list[select.value].slice(0,10));
+  start.onclick = ()=> runSession('mistakes',list[select.value].slice(0,batchSize()));
   box.append(select,start);
 }
 function endgameTraining(){
@@ -665,9 +726,11 @@ function endgameTraining(){
  const previous=box.querySelector('select')?.value;
  const previousGoal=box.querySelectorAll('select')[1]?.value;
  box.innerHTML=`<summary>${t('Тренировка эндшпиля','Endgame training')} · ${pool.length}</summary>
- <p>${t('До десяти задач Lichess за подход. Сначала повторения, затем новые позиции по вашему рейтингу.','Up to ten Lichess puzzles per round. Due reviews first, then new positions near your rating.')}</p>
+ <p>${t('Задачи Lichess. Сначала повторения, затем новые позиции по вашему рейтингу.','Lichess puzzles. Due reviews first, then new positions near your rating.')}</p>
  <div><select aria-label="${t('Тип окончания','Ending type')}"></select><button id="endgame-go">${t('Начать','Start')}</button></div>
- <small></small><div><select aria-label="${t('Цель Syzygy','Syzygy goal')}"></select><button id="syzygy-go">${t('Практика Syzygy','Syzygy practice')}</button></div>`;
+ <small></small><h3>Syzygy</h3>
+ <p>${t('14 позиций и их зеркальные варианты. Все ходы, сохраняющие результат, засчитываются. Для продолжения нужна сеть.','14 positions and their reflections. All result-preserving moves count. Continuing requires a connection.')}</p>
+ <div><select aria-label="${t('Цель Syzygy','Syzygy goal')}"></select><button id="syzygy-go">${t('Практика Syzygy','Syzygy practice')}</button></div>`;
  const [type,goal]=box.querySelectorAll('select');
  const go=$('#endgame-go');
  const groups=new Map();
@@ -680,6 +743,7 @@ function endgameTraining(){
  type.onchange=()=>{
   const ids=groups.get(type.value);
   go.disabled=!ids.length;
+  go.textContent=t('Начать','Start')+' · '+Math.min(ids.length,batchSize());
   const solved=ids.filter(id=>st.srs[id]&&!st.srs[id].missed).length;
   box.querySelector('small').textContent=ids.length?t('Решено при последней попытке','Solved on last attempt')+' · '+solved+' / '+ids.length:t('Ошибок для повтора пока нет.','No missed puzzles to repeat yet.');
  };
@@ -688,15 +752,19 @@ function endgameTraining(){
   const ids=groups.get(type.value);
   const priority=id=>!st.srs[id]?1:st.srs[id].due<=Date.now()?0:2;
   const distance=id=>Math.abs(ratingOf(id)-st.rating);
-  const selected=[...ids].sort((a,b)=>priority(a)-priority(b)||distance(a)-distance(b)).slice(0,10);
+  const selected=[...ids].sort((a,b)=>priority(a)-priority(b)||distance(a)-distance(b)).slice(0,batchSize());
   if(selected.length)runSession('endgame',selected,{again:begin,introFor:()=>t('Эндшпиль · найдите лучшее продолжение.','Endgame · find the best continuation.')});
  }
  go.onclick=begin;
  for(const [id,label] of [['win',t('Реализовать перевес','Convert a win')],['draw',t('Удержать ничью','Hold a draw')]]){
-  goal.add(new Option(label+' · '+endings.filter(x=>x.goal===id).length,id));
+  goal.add(new Option(label+' · '+endingQueue().filter(x=>x.goal===id).length,id));
  }
  if(previousGoal)goal.value=previousGoal;
- $('#syzygy-go').onclick=()=>playDrills(endingQueue().filter(x=>x.goal===goal.value));
+ const syzygy=$('#syzygy-go');
+ const selected=()=>endingQueue().filter(x=>x.goal===goal.value).slice(0,batchSize());
+ goal.onchange=()=>{syzygy.textContent=t('Практика Syzygy','Syzygy practice')+' · '+selected().length};
+ goal.onchange();
+ syzygy.onclick=()=>playDrills(selected());
 }
 
 function home() {
@@ -709,15 +777,19 @@ function home() {
   session = null; cur = null; $('#tx-options').classList.add('hidden');
   const due = dueIds().length;
   const last = st.log.slice(-50); const acc = last.length ? Math.round(last.filter(r => r.ok).length / last.length * 100) : null;
-  const today = st.log.filter(r => Date.now() - r.t < DAY && new Date(r.t).toDateString() === new Date().toDateString()).length;
-  $('#stats').innerHTML = `<div class="tstats"><div class="ttile"><small>${t('Рейтинг задач','Tactics rating')}</small><b>${st.rating}</b></div><div class="ttile"><small>${t('Повторить','Due reviews')}</small><b>${due}</b></div><div class="ttile"><small>Today</small><b>${today}</b></div></div>
-    <p class="tx-small" style="margin-top:8px">${acc!==null?t('С первой попытки','First try')+' · '+acc+'% · ':''}${Object.keys(P).length.toLocaleString()} ${t('задач','puzzles')}</p>`;
+  const available=new Set([...Object.values(SECTIONS).flatMap(l=>l.pool),...THEME_IDS.endgame]);
+  const attempted=[...available].filter(id=>st.srs[id]).length;
+  $('#stats').innerHTML = `<div class="tstats"><div class="ttile"><small>${t('Рейтинг задач','Tactics rating')}</small><b>${st.rating}</b></div><div class="ttile"><small>${t('Повторить','Due reviews')}</small><b>${due}</b></div><div class="ttile"><small>${t('Верно','Correct')}</small><b>${acc===null?'—':acc+'%'}</b></div></div>
+    <p class="tx-small">${t('Пройдено позиций','Positions tried')} · ${attempted} / ${available.size} · ${t('Последние попытки','Recent attempts')} · ${last.length}</p>`;
   $('#mixed-sub').textContent=due?t('На повторение','Due for review')+' · '+due:t('Новые задачи без подсказки темы','New puzzles with hidden themes');
   $('#wood-sub').textContent=st.wood?t('Цикл','Cycle')+' '+st.wood.cycle+' · '+st.wood.idx+'/'+st.wood.set.length:t('Повторяйте один набор из 120 задач','Repeat the same set of 120 puzzles');
-  $('#learned-count').textContent=Object.keys(st.learned).length+'/'+LESSONS.length+' '+t('изучено','learned');
-  const tile = (l, sub) => {
-    const m = mastery(l.id), r = st.themes[l.id];
-    return `<button class="tx-pat ${st.learned[l.id] ? 'learned' : ''} ${l.kind}" data-t="${l.id}"><span class="ic">${l.icon}</span><b>${esc(l.name)}</b><small>${r ? `${Math.round(r.ok / r.tries * 100)}% · ${r.tries} solved` : sub}</small><span class="mbar"><i style="width:${m * 100}%"></i></span></button>`;
+  const lessons=LESSONS.filter(l=>THEME_IDS[l.id]?.length);
+  $('#learned-count').textContent=lessons.filter(l=>st.learned[l.id]).length+'/'+lessons.length+' '+t('изучено','learned');
+  const tile = l => {
+    const total=l.pool.length;
+    const solved=l.pool.filter(id=>st.srs[id]?.missed===false).length;
+    const m=solved/total;
+    return `<button class="tx-pat ${st.learned[l.id] ? 'learned' : ''} ${l.kind}" data-t="${l.id}"><span class="ic">${l.icon}</span><b>${esc(l.name)}</b><small>${t('Верно при последней попытке','Correct on last try')} · ${solved}/${total}</small><span class="mbar"><i style="width:${m*100}%"></i></span></button>`;
   };
   const secs = Object.values(SECTIONS);
   const ops = secs.filter(x => x.kind === 'opening');
@@ -737,9 +809,18 @@ function home() {
   $('#personal').innerHTML = personalHtml;
   $('#personal').querySelectorAll('.tx-pat').forEach(b => b.onclick = () => lesson(b.dataset.t));
   if ($('#report-more')) $('#report-more').onclick = report;
-  const groups = [...new Set(LESSONS.map(l => l.group))];
-  $('#patterns').innerHTML = groups.map(g => `<h3 class="tx-group">${esc(g)}</h3><div class="tx-grid">${LESSONS.filter(l => l.group === g && THEME_IDS[l.id]?.length).map(l => tile(SECTIONS[l.id], `${THEME_IDS[l.id].length} puzzles`)).join('')}</div>`).join('');
+  const groups = [...new Set(lessons.map(l => l.group))];
+  $('#patterns').innerHTML = groups.map(g => `<h3 class="tx-group">${esc(t(groupsRu[g]||g,g))}</h3><div class="tx-grid">${lessons.filter(l => l.group === g).map(l => tile(SECTIONS[l.id])).join('')}</div>`).join('');
   $('#patterns').querySelectorAll('.tx-pat').forEach(b => b.onclick = () => lesson(b.dataset.t));
+  search.oninput=()=>{
+    const q=search.value.trim().toLowerCase();
+    for(const group of document.querySelectorAll('#patterns .tx-grid')){
+      for(const b of group.children)b.hidden=![b.querySelector('b').textContent,LESSON_BY_ID[b.dataset.t].name,topicNames[b.dataset.t]].some(name=>name?.toLowerCase().includes(q));
+      group.hidden=group.previousElementSibling.hidden=!group.querySelector('button:not([hidden])');
+    }
+    $('#no-patterns').hidden=!!document.querySelector('#patterns button:not([hidden])');
+  };
+  search.oninput();
   show('home');
 }
 const patName = k => OWN_PATTERNS.find(p => p.key === k)?.name || k;
@@ -757,8 +838,9 @@ function report() {
     <h3>When they happen</h3><p>${esc(o.when)}</p>
     <p class="tx-small">Every one of your moves was checked with Stockfish. Only counts and descriptions are stored here: none of your own positions are used as exercises.</p>`);
 }
-function lesson(t) {
-  const L = SECTIONS[t]; const r = st.themes[t];
+function lesson(topic) {
+  const L = SECTIONS[topic]; const r = st.themes[topic];
+  const n=Math.min(batchSize(),L.pool.length);
   let body = '', go = '', note = '';
   if (L.kind === 'opening') {
     const rec = L.record ? `${L.record[0]}W ${L.record[1]}D ${L.record[2]}L` : '';
@@ -768,22 +850,22 @@ function lesson(t) {
       ${L.focus?.length ? `<h3>What to look for</h3><ul>${L.focus.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       <h3>Practise</h3>
       <div class="tx-kinds">${Object.entries(OWN_KINDS).filter(([k]) => L.ids[k].length).map(([k, K]) => `<button class="tx-kind" data-sub="${k}"><span class="ic">${K.icon}</span><span><b>${esc(K.name)}</b><small>${esc(K.blurb)}</small></span><em>${L.ids[k].length}</em></button>`).join('')}</div>`;
-    go = `Mixed set of ${Math.min(8, L.pool.length)} from this opening →`;
+    go = `Mixed set of ${n} from this opening →`;
     note = 'Every position comes from a real game that followed your own opening moves. Each one has a written explanation after you solve it.';
   } else if (L.kind === 'mistake') {
     body = `<p class="tx-idea">${esc(L.idea)}</p>${L.yours ? `<p class="tx-personal">This happened ${L.yours} time${L.yours > 1 ? 's' : ''} in your last ${OWN.overall.games} rapid games.</p>` : ''}
-      <h3>What to look for</h3><ul>${L.look.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    go = `Practise ${Math.min(8, L.pool.length)} from all your openings →`;
+      <h3>${t('На что обратить внимание','What to look for')}</h3><ul>${L.look.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    go = `Practise ${n} from all your openings →`;
     note = 'Positions come from real games in your opening lines, mixed across openings.';
   } else {
     body = `<p class="tx-idea">${esc(L.idea)}</p>${L.kind === 'positional' ? L.paras.map(x => `<p>${esc(x)}</p>`).join('') : ''}
-      <h3>What to look for</h3><ul>${L.look.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    const n = L.kind === 'positional' ? Math.min(6, L.pool.length) : 10;
-    go = L.kind === 'positional' ? `Practise ${n} positions →` : `Practise ${n} ${esc(L.name.toLowerCase())} puzzles →`;
-    note = L.kind === 'positional' ? 'There is no winning tactic in these positions. After each one you get a full explanation of why the move is best.' : 'The theme is shown while you learn it. Score 6/10 and it is marked as learned.';
+      <h3>${t('На что обратить внимание','What to look for')}</h3><ul>${L.look.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+
+    go = t('Начать серию','Start round')+' · '+n+' / '+L.pool.length;
+    note = L.kind === 'positional' ? 'There is no winning tactic in these positions. After each one you get a full explanation of why the move is best.' : t('Для зачёта решите с первой попытки','First-try target')+' '+Math.ceil(n*.6)+' / '+n;
   }
   $('#lesson').innerHTML = `
-    <button class="back tx-back" id="lesson-back">← Tactics</button>
+    <button class="back tx-back" id="lesson-back">← ${t('Тактика','Tactics')}</button>
     <div class="tx-lesson-card">
       <div class="tx-lesson-ic">${L.icon}</div>
       <h1>${esc(L.name)}</h1>
@@ -793,8 +875,8 @@ function lesson(t) {
       <p class="small-note">${note}</p>
     </div>`;
   $('#lesson-back').onclick = home;
-  $('#lesson-go').onclick = () => learnTheme(t);
-  $('#lesson').querySelectorAll('.tx-kind').forEach(b => b.onclick = () => learnTheme(t, b.dataset.sub));
+  $('#lesson-go').onclick = () => learnTheme(topic);
+  $('#lesson').querySelectorAll('.tx-kind').forEach(b => b.onclick = () => learnTheme(topic, b.dataset.sub));
   show('lesson');
 }
 
@@ -814,7 +896,7 @@ function openSheet(title, html, onMount) {
 function why() {
   openSheet('How this works', `<div class="help">
     <h4>Pattern recognition is the skill</h4><p>Strong players don't calculate everything — they recognise familiar patterns ("chunks") and calculate only the promising ideas. The aim is to see each motif so many times, in so many settings, that you spot it instantly.</p>
-    <h4>1 · Learn a pattern (themed practice)</h4><p>New motifs are easiest to learn in a block of similar puzzles with the theme named. Each lesson gives the idea and what to look for, then 10 puzzles ramping up to your level.</p>
+    <h4>1 · Learn a pattern (themed practice)</h4><p>New motifs are easiest to learn in a block of similar puzzles with the theme named. Each lesson gives the idea and what to look for, then a round of puzzles ramping up to your level.</p>
     <h4>2 · Mixed training (interleaving + spaced retrieval)</h4><p>Once you know a pattern, practise it mixed with everything else and the theme hidden — in a game nobody tells you which tactic is there. Mixed practice feels harder but is remembered better. Puzzles you miss come back a few puzzles later, then again after 1, 3, 7, 16… days. Weak patterns show up more often.</p>
     <h4>3 · Woodpecker cycles (repetition to automaticity)</h4><p>Solve one fixed set of 120 puzzles, then do it again faster, and again. Repetition turns slow calculation into instant recognition.</p>
     <h4>4 · Spot the pattern (recognition speed)</h4><p>Eight seconds to name the tactic. This trains the "what's going on here?" step that comes before calculating.</p>
@@ -824,6 +906,12 @@ function why() {
 
 document.querySelectorAll('.tx-mode[data-go]').forEach(b => b.onclick = () => { buzz('tap'); ({ mixed, woodpecker, spot, why })[b.dataset.go](); });
 $('#play-back').onclick = () => { if (session && session.results.length && !confirm(t('Завершить подход? Результаты уже сохранены.','Leave this session? Your progress so far is saved.'))) return; home(); };
+for(const button of [size,$('#jump-patterns'),$('#jump-syzygy')])button.disabled=false;
+$('#spot b').textContent=t('Узнать мотив','Spot the pattern');
+$('#spot small').textContent=t('8 секунд на ответ','8 seconds each');
+$('[data-go=why] b').textContent=t('Как тренироваться','How this works');
+$('[data-go=why] small').textContent=t('Режимы и повторения','Modes and reviews');
+$('#patterns-title').textContent=t('Тактические мотивы','Learn the patterns');
 setupDrills();
 home();
 if(new URLSearchParams(location.search).get('practice')==='endgames'){

@@ -1,6 +1,6 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
-const pgn='[Event "Phases"]\n[White "Player"]\n[Black "Test"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3 d6 5. O-O Nf6 6. c3 O-O 7. Re1 a6 8. Bb3 Ba7 9. h3 h6 10. Nbd2 Be6 11. Bc2 Qd7 12. Nxe5 Bxa2 13. Nxc6 Nxe4 14. Nxe4 Qxh3 15. Bxh6 Qxh6 16. Nxa7 Rxa7 17. Rxa2 g5 18. Rxa6 bxa6 19. Nxd6 cxd6 20. b3 Qh3 21. gxh3 Rd8 22. Re7 Rxe7 23. Qb1 Re1+ 24. Qxe1 Re8 25. Qxe8+ Kh7 26. Qxf7+ Kh8 27. f3 d5 28. Qxd5 a5 29. Qxg5 a4 30. bxa4 Kh7 31. Qh4+ Kg8 32. Qd8+ Kf7 1-0';
+const pgn='[Event "Phases"]\n[White "Player"]\n[Black "Test"]\n[Result "1-0"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3 d6 5. O-O Nf6 6. c3 O-O 7. Re1 a6 8. Bb3 Ba7 9. h3 h6 10. Nbd2 Be6 11. Bc2 Qd7 12. Nxe5 Bxa2 13. Nxc6 Nxe4 14. Nxe4 Qxh3 15. Bxh6 Qxh6 16. Nxa7 Rxa7 17. Rxa2 g5 18. Rxa6 bxa6 19. Nxd6 cxd6 20. b3 Qh3 21. gxh3 Rd8 22. Re7 Rxe7 23. Qb1 Re1+ 24. Qxe1 Re8 25. Kg2 Re2 26. Qxe2 Kh7 27. Qe8 Kg7 28. Qxf7+ Kh8 29. f3 d5 30. Qxd5 a5 31. Qxg5 a4 32. bxa4 Kh7 1-0';
 async function run(baseURL){
  const browser=await chromium.launch();
  try{
@@ -16,6 +16,13 @@ async function run(baseURL){
   await p.click('.full-review');
   await p.waitForFunction(()=>document.querySelectorAll('.eval-graph button').length===64&&document.querySelector('.check-moves').hidden,null,{timeout:120000});
   const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('public-games:chess')).white.sample[0]);
+  assert.equal(saved.marks.filter(m=>m[0]===10&&m[1]>=0&&m[1]<=100).length,64);
+  assert.equal(await p.locator('.phase-tabs strong').count(),4);
+  assert.match(await p.innerText('.review-counts'),/Зевки/);
+  await p.selectOption('.lab-errors .review-depth select','12');
+  assert.equal(await p.innerText('.phase-tabs strong >> nth=0'),'—');
+  assert.ok(await p.isEnabled('.full-review'));
+  await p.selectOption('.lab-errors .review-depth select','10');
   assert.equal(saved.scores.filter(Number.isFinite).length,64);
   assert.equal(saved.checks.filter(x=>typeof x==='string').length,64);
   assert.match(saved.phases,/^0{20}1+2+$/);

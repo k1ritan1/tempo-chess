@@ -1,3 +1,4 @@
+import {depth,levels} from './review-settings.js';
 import {phases,timeline} from './phases.js';
 import {Chess} from '../vendor/chess.js';
 import {Chessground} from '../vendor/chessground.min.js';
@@ -37,7 +38,7 @@ export function openingLab(parent,games,providers,signal){
   const btn=panel.querySelector('.full-review');
   if(btn){
    const total=(active.notation||active.start).length;
-   const checked=active.scores.filter(Number.isFinite).length;
+   const checked=active.marks.filter(m=>m?.[0]===depth()).length;
    btn.disabled=!value&&checked===total;
    btn.textContent=value?t('Остановить анализ','Stop analysis'):checked===total?t('Партия разобрана','Analysis complete'):t('Разобрать всю партию','Analyze full game');
   }
@@ -97,12 +98,12 @@ export function openingLab(parent,games,providers,signal){
    return (value>0?'+':'')+(value/100).toFixed(2);
   }
   refresh=()=>{
-   graph.hidden=legend.hidden=!g.scores.some(Number.isFinite);
-   retryMove.hidden=!g.checks[ply-1]||history[ply-1]?.color!==g.color[0];
+   graph.hidden=legend.hidden=!g.marks.some(m=>m?.[0]===depth());
+   retryMove.hidden=g.marks[ply-1]?.[0]!==depth()||!g.checks[ply-1]||history[ply-1]?.color!==g.color[0];
    lock(busy);
    full.hidden=!analyze;
    bars.forEach((bar,i)=>{
-    const value=g.scores[i];
+    const value=g.marks[i]?.[0]===depth()?g.scores[i]:undefined;
     const height=Number.isFinite(value)?Math.tanh(value/400)*49:0;
     bar.style.setProperty('--size',Math.abs(height)+'%');
     bar.classList.toggle('negative',height<0);
@@ -112,8 +113,8 @@ export function openingLab(parent,games,providers,signal){
     bar.ariaLabel=bar.title;
     bar.tabIndex=-1;
    });
-   score.textContent=phases[Number(g.phases[Math.max(0,ply-1)])]+' · '+t('Оценка за белых','White evaluation')+' '+describe(g.scores[ply-1]);
-   feedback.textContent=g.checks[ply-1]?t('Лучше было ','Better was ')+g.checks[ply-1]:'';
+   score.textContent=phases[Number(g.phases[Math.max(0,ply-1)])]+' · '+t('Оценка за белых','White evaluation')+' '+describe(g.marks[ply-1]?.[0]===depth()?g.scores[ply-1]:undefined);
+   feedback.textContent=g.marks[ply-1]?.[0]===depth()&&g.checks[ply-1]?levels[g.marks[ply-1][2]]+' · '+t('Лучше было ','Better was ')+g.checks[ply-1]:'';
   };
   function go(index){
    ply=index;
@@ -140,7 +141,7 @@ export function openingLab(parent,games,providers,signal){
   refresh?.();
   const current=panel.querySelector('.game-notation');
   if(!current)return;
-  [...current.children].forEach((button,i)=>button.classList.toggle('missed',!!active.checks[i]));
+  [...current.children].forEach((button,i)=>button.classList.toggle('missed',active.marks[i]?.[0]===depth()&&!!active.checks[i]));
  }
  replay(games[0]);
  mark();

@@ -110,7 +110,7 @@ function sample(games,previous=[]){
   const prior=new Map(previous.map(g=>[(g.notation||g.start).join(' '),g]));
   return games.map(({start,eco,outcome,notation,opponent,date,phases})=>{
     const old=prior.get(notation.join(' '));
-    return {start,eco,outcome,notation,opponent,date,phases,checks:old?.checks,scores:old?.scores};
+    return {start,eco,outcome,notation,opponent,date,phases,checks:old?.checks,scores:old?.scores,marks:old?.marks};
   });
 }
 export function saveChecks(site,account){
@@ -359,11 +359,11 @@ export function leaks(course, deck, practice) {
       if(checked){
         const provider=site.value;
         const account=syncing?linked(provider):null;
-        gameList(results,games,course.color,stop.signal,(game,scores,checks)=>{
+        gameList(results,games,course.color,stop.signal,(game,scores,checks,marks)=>{
           if(!account)return;
           const sample=account[course.color].sample.find(g=>g.notation?.join(' ')===game.notation.join(' '));
           if(!sample)return;
-          Object.assign(sample,{scores,checks});
+          Object.assign(sample,{scores,checks,marks});
           saveChecks(provider,account);
         });
       }

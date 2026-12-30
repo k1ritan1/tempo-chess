@@ -72,6 +72,12 @@ export function openingLab(parent,games,providers,signal){
    states.push({fen:chess.fen(),last:[move.from,move.to]});
   }
   node(panel,'h3',title(g));
+  if(/^https:\/\/(?:(?:www\.)?chess\.com\/game\/(?:live|daily)\/\d+|lichess\.org\/(?:game\/)?[a-zA-Z0-9]{8})$/i.test(g.source)){
+   const link=node(panel,'a',t('Открыть оригинал партии','View original game'));
+   link.href=g.source;
+   link.target='_blank';
+   link.rel='noopener noreferrer';
+  }
   if(!g.notation)node(panel,'small',t('Сохранено только начало. Обновите профиль для полной записи.','Opening only. Refresh your profile for full games.'));
   g.phases??=timeline(history);
   const graph=node(panel,'div',null,'eval-graph');

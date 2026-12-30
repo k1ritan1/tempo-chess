@@ -1,11 +1,13 @@
+import {automatic} from './auto-review.js';
+import {trendPanel} from './trends.js';
 import {accuracyText,weightedMoves} from './accuracy.js';
 import {depth,depthPicker,levels,breakdown} from './review-settings.js';
 import {phases,timeline} from './phases.js';
 import {openingLab} from './opening-lab.js';
 import {Chess} from '../vendor/chess.js';
 import {t,lang} from './language.js';
-import {linked,saveChecks,playerName,retryMessage,syncSample} from './leaks.js';
-import {evaluateMoves} from './game-review.js';
+import {fetchGames,linked,saveChecks,playerName,retryMessage,syncSample} from './leaks.js';
+import {evaluateMoves,parseGames} from './game-review.js';
 
 
 const providers={chess:'Chess.com',lichess:'Lichess'};
@@ -59,7 +61,7 @@ function own(g,index){return index%2===(g.color==='white'?0:1)}
 function positionKey(m,phase){
  return phase+' '+m.before.split(' ').slice(0,4).join(' ')+' '+m.san;
 }
-function mistakes(parent,games,signal,openStudy,persist,lab,train){
+function mistakes(parent,games,signal,openStudy,persist,lab,train,auto,update){
  add(parent,'h3',t('Точность и ошибки по стадиям','Accuracy and mistakes by phase'));
  const scope=lab?add(parent,'select',null,'review-scope'):null;
  if(scope){
@@ -67,7 +69,7 @@ function mistakes(parent,games,signal,openStudy,persist,lab,train){
   scope.add(new Option(t('Все партии в выборке','All selected games'),'group'));
   scope.add(new Option(t('Партия на доске','Game on the board'),'game'));
  }
- const picker=depthPicker(parent,()=>{lab?.busy(false);show()});
+ const picker=depthPicker(parent,()=>{auto.pause();auto.schedule();update();lab?.busy(false);show()});
  const tabs=add(parent,'div',null,'phase-tabs');
  const counts=add(parent,'p',null,'review-counts');
  const severity=add(parent,'select',null,'review-severity');
@@ -139,6 +141,15 @@ function mistakes(parent,games,signal,openStudy,persist,lab,train){
   }
   const practise=add(list,'button',t('Тренировать ошибки','Practise mistakes')+' · '+ordered.length,'train-errors');
   practise.onclick=()=>train(ordered);
+  if(!lab&&phase===-1&&!+severity.value&&!runner){
+   const weak=totals.slice(1).map(({checked,bad},stage)=>({checked,bad,stage}))
+    .filter(x=>x.checked>=10&&x.bad).sort((a,b)=>b.bad/b.checked-a.bad/a.checked)[0];
+   if(weak){
+    const tasks=ordered.filter(x=>x.stage===weak.stage).sort((a,b)=>b.level-a.level||b.count-a.count).slice(0,5);
+    add(list,'small',t('Чаще всего теряете точность','Highest error rate')+' · '+phases[weak.stage]+' · '+weak.bad+' / '+weak.checked);
+    add(list,'button',t('Тренировка дня','Daily practice')+' · '+tasks.length,'daily-review').onclick=()=>train(tasks);
+   }
+  }
   for(const item of ordered.slice(0,lab?ordered.length:6)){
    const {m,count,color,suggested,name,stage}=item;
    const row=add(list,'button',levels[item.level]+' · '+phases[stage]+' · '+name,'error-move');
@@ -149,6 +160,7 @@ function mistakes(parent,games,signal,openStudy,persist,lab,train){
  }
  async function analyze(fullGame){
   if(runner){runner.abort();return}
+  auto.busy(true);
   runner=new AbortController();
   const stop=()=>runner.abort();
   signal.addEventListener('abort',stop,{once:true});
@@ -197,6 +209,7 @@ function mistakes(parent,games,signal,openStudy,persist,lab,train){
   finally{
    signal.removeEventListener('abort',stop);
    runner=null;
+   auto.busy(false);
    if(!signal.aborted){
     lab?.busy(false);
     show();
@@ -224,6 +237,54 @@ export function gameReport(root,openStudy){
  const fields=add(settings,'div',null,'profile-fields');
  const status=add(settings,'p');
  status.setAttribute('role','status');
+ const auto=automatic(root,providers,()=>render(filter.value));
+ add(settings,'p',t('После загрузки включите автоанализ отдельно для каждой площадки. Пока главная открыта, раз в 15 минут проверяем новые партии. Сначала разбираем последние завершённые игры. При ручном разборе и в скрытой вкладке очередь приостанавливается.','After importing, enable auto-review per site. While Home is open we check every 15 minutes, analyzing recent finished games first. Manual review and hidden tabs pause the queue.'));
+ const prep=add(root,'details',null,'opponent-prep');
+ add(prep,'summary',t('Подготовка к сопернику','Opponent preparation'));
+ add(prep,'p',t('Только до начала игры. Показываем завершённые публичные партии отдельно от вашего профиля.','Before play only. Completed public games stay separate from your profile.'));
+ const form=add(prep,'form');
+ const service=add(form,'select');
+ service.ariaLabel=t('Площадка соперника','Opponent site');
+ for(const [site,title] of Object.entries(providers))service.add(new Option(title,site));
+ const opponent=add(form,'input');
+ opponent.required=true;
+ opponent.placeholder=opponent.ariaLabel=t('Ник соперника','Opponent username');
+ const go=add(form,'button',t('Посмотреть дебюты','Explore openings'));
+ const results=add(prep,'div');
+ results.setAttribute('role','status');
+ form.onsubmit=async e=>{
+  e.preventDefault();
+  const user=playerName(opponent.value),site=service.value;
+  if(!/^[a-zA-Z0-9_-]{1,50}$/.test(user)){results.textContent=t('Проверьте ник','Check username');return}
+  auto.busy(true);
+  go.disabled=service.disabled=opponent.disabled=true;
+  results.textContent=t('Загружаем партии…','Fetching games…');
+  try{
+   const archives={};
+   const groups=[];
+   for(const [color,label] of Object.entries(sides)){
+    const pgn=await fetchGames(site,user,color,archives);
+    const games=parseGames(pgn,color,user).games.filter(g=>g.outcome!=='unknown');
+    const families=new Map();
+    for(const game of games){
+     const name=opening(game);
+     if(!families.has(name))families.set(name,[]);
+     families.get(name).push(game);
+    }
+    groups.push({label,count:games.length,lines:[...families].sort((a,b)=>b[1].length-a[1].length).slice(0,5)});
+   }
+   results.replaceChildren();
+   for(const {label,count,lines} of groups){
+    add(results,'h3',user+' · '+label+' · '+count);
+    for(const [name,list] of lines){
+     const losses=list.filter(g=>g.outcome==='loss').length;
+     add(results,'p',name+' · '+list.length+' / '+count+' · '+t('Поражения','Losses')+' '+losses);
+     add(results,'small',list[0].start.slice(0,8).join(' '));
+    }
+   }
+  }catch{results.textContent=retryMessage(site)||t('Не удалось получить партии','Could not fetch games')}
+  finally{go.disabled=service.disabled=opponent.disabled=false;auto.busy(false)}
+ };
  const body=add(root,'div');
  let controller;
  function render(selected){
@@ -258,6 +319,18 @@ export function gameReport(root,openStudy){
   if(!data.length){add(body,'p',t('Обновите партии выбранного профиля.','Refresh games for the selected profile.'));return}
   const accounts=[...new Set(data.map(g=>g.site))].map(site=>providers[site]+' · '+linked(site).user);
   add(body,'p',accounts.join('  /  ')+' · '+t('Завершено','Finished')+' '+data.length);
+  for(const [site,account] of snapshots){
+   if(filter.value!=='all'&&filter.value!==site)continue;
+   const scores=account.scores||{};
+   const history=account.history||[];
+   const names={bullet:t('Пуля','Bullet'),blitz:t('Блиц','Blitz'),rapid:t('Рапид','Rapid')};
+   const ratings=Object.keys(names).filter(k=>Number.isFinite(scores[k])).map(k=>{
+    const change=scores[k]-history.at(-2)?.scores?.[k];
+    return names[k]+' '+scores[k]+(change?' ('+(change>0?'+':'')+change+')':'');
+   });
+   if(ratings.length)add(body,'p',providers[site]+' · '+ratings.join(' · '));
+  }
+  const update=trendPanel(body,[...snapshots].filter(([site])=>filter.value==='all'||filter.value===site).map(([,account])=>account));
   const grid=add(body,'div',null,'report-grid');
   const scores=add(grid,'section');
   add(scores,'h3',t('Доля побед','Win rate'));
@@ -284,9 +357,11 @@ export function gameReport(root,openStudy){
   detail.hidden=true;
   const persist=()=>{
    for(const site of new Set(data.map(g=>g.site)))saveChecks(site,snapshots.get(site));
+   update();
   };
   const index=add(openings,'div',null,'opening-list');
   function choose(key,group,row,side='all'){
+   if(row)auto.pause();else if(!detail.hidden)auto.schedule();
    controller.abort();
    controller=new AbortController();
    detail.replaceChildren();
@@ -301,8 +376,9 @@ export function gameReport(root,openStudy){
       add(detail,'button',t('Закрыть','Close')).onclick=()=>choose();
       practice=openingLab(detail,[...new Set(queue.map(x=>x.game))],providers,controller.signal);
      }
+     auto.pause();
      practice.train(queue);
-    });
+    },auto,update);
     return;
    }
    const top=add(detail,'div',null,'report-head');
@@ -320,7 +396,7 @@ export function gameReport(root,openStudy){
    const subset=group.filter(g=>side==='all'||g.color===side);
    const lab=openingLab(detail,subset,providers,controller.signal);
    const panel=add(detail,'section',null,'lab-errors');
-   mistakes(panel,subset,controller.signal,openStudy,persist,lab,lab.train);
+   mistakes(panel,subset,controller.signal,openStudy,persist,lab,lab.train,auto,update);
    const jump=add(analysis,'button',t('К ошибкам по стадиям ↓','Review by phase ↓'));
    jump.onclick=()=>panel.scrollIntoView({block:'center'});
    add(analysis,'p',key+' · '+subset.length);
@@ -352,6 +428,7 @@ export function gameReport(root,openStudy){
   const button=add(form,'button',t('Обновить','Refresh'));
   const upload=add(box,'label',t('Вместо обновления загрузить PGN','Import PGN instead of refreshing'),'report-upload');
   const file=add(upload,'input');
+  auto.control(site,box);
   file.type='file';
   file.accept='.pgn,.txt';
   form.onsubmit=e=>{e.preventDefault();sync()};
@@ -363,6 +440,7 @@ export function gameReport(root,openStudy){
   async function sync(archive){
    const user=playerName(input.value);
    if(!/^[\w-]{1,50}$/.test(user)){status.textContent=t('Проверьте ник.','Check the username.');return}
+   auto.busy(true);
    button.disabled=input.disabled=file.disabled=true;
    status.textContent=title+' · '+t('Загрузка партий…','Loading games…');
    try{
@@ -372,9 +450,10 @@ export function gameReport(root,openStudy){
     status.textContent=title+' · '+t('Партии обновлены','Games updated');
    }catch(error){
     status.textContent=title+' · '+(retryMessage(site)||(error.message==='empty'?t('Нет подходящих партий.','No matching games.'):t('Не удалось обновить. Проверьте ник и подключение.','Refresh failed. Check username and connection.')));
-   }finally{button.disabled=input.disabled=file.disabled=false}
+   }finally{button.disabled=input.disabled=file.disabled=false;auto.busy(false);auto.reset()}
   };
  }
  filter.onchange=()=>render(filter.value);
  render('all');
+ auto.reset();
 }

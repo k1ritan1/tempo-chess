@@ -1,3 +1,4 @@
+import {russianLesson,notes,openingNames} from './lesson-ru.js';
 import {showPage} from './tool-page.js';
 import {gameDrills} from './game-drills.js';
 import {continuation} from './tablebase.js';
@@ -11,7 +12,7 @@ import {persist} from './backup.js';
 import { Chessground } from '../vendor/chessground.min.js';
 import { Chess } from '../vendor/chess.js';
 import { LESSONS, LESSON_BY_ID, tagName } from './tactics-lessons.js';
-import { OWN_PATTERNS, OWN_KINDS, POSITIONAL_LESSONS } from './tactics-personal.js';
+import { OWN_PATTERNS, OWN_KINDS as kinds, POSITIONAL_LESSONS } from './tactics-personal.js';
 import { getSettings } from './store.js';
 import { applyTheme } from './theme.js';
 import { haptic, confetti, toast } from './fx.js';
@@ -76,24 +77,29 @@ const topicNames={
   advancedPawn:'Продвинутая пешка',zugzwang:'Цугцванг',endgame:'Тактика в эндшпиле'
 };
 const groupsRu={Basics:'Основы',Mates:'Маты',Combinations:'Комбинации',Attack:'Атака',Endgame:'Эндшпиль'};
+const OWN_KINDS=t({
+ tactic:{name:'Найдите выигрыш',icon:'',blurb:'Рассчитайте вариант до конца.'},
+ defend:{name:'Удержите позицию',icon:'',blurb:'Найдите угрозу соперника и защититесь.'},
+ positional:{name:'Лучший ход',icon:'',blurb:'Улучшите позицию спокойным ходом.'}
+},kinds);
 const SECTIONS = {};
-for (const l of LESSONS) SECTIONS[l.id] = { ...l, name:t(topicNames[l.id]||l.name,l.name), kind: 'pattern', pool: THEME_IDS[l.id] || [] };
+for (const l of LESSONS) SECTIONS[l.id] = { ...t(russianLesson(l),l), name:t(topicNames[l.id]||l.name,l.name), kind: 'pattern', pool: THEME_IDS[l.id] || [] };
 if (OWN) {
   for (const o of OWN.sections) {
     const pool = [...o.ids.tactic, ...o.ids.defend, ...o.ids.positional];
-    if (pool.length) SECTIONS['op:' + o.key] = { ...o, id: 'op:' + o.key, kind: 'opening', pool };
+    if (pool.length) SECTIONS['op:' + o.key] = { ...o, name:t(openingNames[o.key]||o.line,o.name), id: 'op:' + o.key, kind: 'opening', pool };
   }
   for (const L of OWN_PATTERNS) {
     const pool = OWN.patterns?.[L.key]?.ids || [];
-    if (pool.length) SECTIONS['mp:' + L.key] = { ...L, id: 'mp:' + L.key, kind: 'mistake', pool, yours: OWN.patterns[L.key].yours || 0 };
+    if (pool.length) SECTIONS['mp:' + L.key] = { ...t(russianLesson(L),L), id: 'mp:' + L.key, kind: 'mistake', pool, yours: OWN.patterns[L.key].yours || 0 };
   }
 }
-if (POS) for (const L of POSITIONAL_LESSONS) if (POS.themes?.[L.id]?.length) SECTIONS['pos:' + L.id] = { ...L, id: 'pos:' + L.id, kind: 'positional', group: 'Positional play', pool: POS.themes[L.id] };
+if (POS) for (const L of POSITIONAL_LESSONS) if (POS.themes?.[L.id]?.length) SECTIONS['pos:' + L.id] = { ...t(russianLesson(L),L), id: 'pos:' + L.id, kind: 'positional', group: 'Positional play', pool: POS.themes[L.id] };
 const isOwn = id => P[id][3].startsWith('own ');
 const ownKind = id => isOwn(id) ? P[id][3].split(' ')[1] : null;
 const isPositional = id => P[id][3].startsWith('positional') || ownKind(id) === 'positional';
 const explained = id => isOwn(id) || P[id][3].startsWith('positional');      // has a written explanation, no Lichess rating
-const sectionFor = t => LESSON_BY_ID[t] || SECTIONS['pos:' + t] || SECTIONS['mp:' + t] || SECTIONS['op:' + t];
+const sectionFor = t => SECTIONS[t] || SECTIONS['pos:' + t] || SECTIONS['mp:' + t] || SECTIONS['op:' + t];
 const KEY = 'openreps:tactics';
 function loadState() {
   try { return { rating: 1400, srs: {}, themes: {}, learned: {}, wood: null, log: [], spot: { best: 0 }, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
@@ -180,10 +186,12 @@ function startPuzzle(id, opts) {
       setActions([{label:t('Подсказка','Hint'),onClick:hint},{label:t('Решение','Solution'),onClick:reveal}]);
       return;
     }
-    setPrompt(opts.prompt || (k === 'tactic' ? (n > 1 ? `${who} to move. There is a win here — it takes ${n} exact moves.` : `${who} to move. One move is far stronger than the rest, and it is not obvious.`)
+    const turn=color==='white'?t('Ход белых','White to move'):t('Ход чёрных','Black to move');
+    const task=k==='defend'?'Найдите защиту от угрозы соперника.':k==='tactic'?'Найдите выигрыш.':isPositional(id)?'Найдите лучший позиционный ход.':'Найдите лучший ход.';
+    setPrompt(opts.prompt || t(turn+'. '+task,(k === 'tactic' ? (n > 1 ? `${who} to move. There is a win here — it takes ${n} exact moves.` : `${who} to move. One move is far stronger than the rest, and it is not obvious.`)
       : k === 'defend' ? `${who} to move. Careful: only one move holds. Work out what they are threatening first.`
-      : isPositional(id) ? `${who} to move. No tactic here — find the best positional move.` : `${who} to move — find the best move.`), 'info');
-    setActions([{ label: ' Hint', onClick: hint }, { label: 'Show solution', onClick: reveal }]);
+      : isPositional(id) ? `${who} to move. No tactic here — find the best positional move.` : `${who} to move — find the best move.`)), 'info');
+    setActions([{ label:t('Подсказка',' Hint'), onClick: hint }, { label:t('Показать решение','Show solution'), onClick: reveal }]);
     void m;
   }, 650);
 }
@@ -215,7 +223,7 @@ function onMove(orig, dest) {
       return;
     }
     const refute = P[cur.id][6]?.[uciOf(m)];
-    setPrompt(refute ? (ownKind(cur.id) === 'positional' ? `✗ ${esc(m.san)} is the natural move, but it is weaker. A likely continuation: ${esc(refute)}. Try again.` : `✗ ${esc(m.san)} is the tempting move, and it fails: ${esc(refute)}. Try again.`) : `✗ ${esc(m.san)} isn't it. Try again — or take a hint.`, 'bad');
+    setPrompt(t(esc(m.san)+' · Попробуйте ещё раз.'+(refute?' Возможный ответ — '+esc(refute):''),refute ? (ownKind(cur.id) === 'positional' ? `✗ ${esc(m.san)} is the natural move, but it is weaker. A likely continuation: ${esc(refute)}. Try again.` : `✗ ${esc(m.san)} is the tempting move, and it fails: ${esc(refute)}. Try again.`) : `✗ ${esc(m.san)} isn't it. Try again — or take a hint.`), 'bad');
   }
 }
 function hint() {
@@ -225,7 +233,7 @@ function hint() {
   sync([{ orig: u.slice(0, 2), brush: 'blue' }]);
   if(session?.kind==='endgame')return setPrompt(t('Сделайте ход выделенной фигурой.','Move the highlighted piece.'),'info');
   const lesson = themesOf(cur.id).map(sectionFor).find(Boolean);
-  setPrompt(isOwn(cur.id) ? 'Hint: the highlighted piece moves.' : lesson ? `Hint: look for a <b>${esc(lesson.name.toLowerCase())}</b> — and the highlighted piece.` : 'Hint: the highlighted piece moves.', 'info');
+  setPrompt(t('Сделайте ход выделенной фигурой.','Move the highlighted piece.')+(lesson&&!isOwn(cur.id)?' · '+esc(lesson.name):''),'info');
 }
 async function reveal() {
   if (!cur || cur.done) return;
@@ -250,14 +258,14 @@ function finish(solvedLine) {
   }
   setTag(tagChips(cur.id, true));
   const lessons = themesOf(cur.id).map(sectionFor).filter(Boolean);
-  const why = P[cur.id][4];
-  setNote(`<p><b>${ok ? 'Solved!' : cur.altPlayed ? 'Best move' : 'Solution'}:</b> ${esc(sanLine.join(' '))}</p>` +
-    (cur.altPlayed ? `<p class="tx-small">Your ${esc(cur.altPlayed)} is also a good move here.</p>` : '') +
+  const why = t(notes[cur.id]||lessons[0]?.idea,P[cur.id][4]);
+  setNote(`<p><b>${ok ? t('Решено','Solved!') : cur.altPlayed ? t('Лучший ход','Best move') : t('Решение','Solution')}:</b> ${esc(sanLine.join(' '))}</p>` +
+    (cur.altPlayed ? `<p class="tx-small">${esc(cur.altPlayed)} · ${t('Тоже хороший ход','Also a good move')}</p>` : '') +
     (why ? why.split('\n').map(x => `<p>${esc(x)}</p>`).join('') : lessons[0] ? `<p>${esc(lessons[0].idea)}</p>` : '') +
-    (isOwn(cur.id) ? `<p class="tx-small">Built from a real game in this opening line · level ${ratingOf(cur.id)}</p>`
-      : explained(cur.id) ? `<p class="tx-small">Position from a master game in your opening · level ${ratingOf(cur.id)}</p>`
-      : `<p class="tx-small">Puzzle rating ${ratingOf(cur.id)} · <a href="https://lichess.org/training/${cur.id}" target="_blank" rel="noopener">open on Lichess</a></p>`));
-  if (!cur.keepPrompt) setPrompt(ok ? `✓ Solved in ${(ms / 1000).toFixed(1)}s` : '✗ Missed — it will come back soon', ok ? 'good' : 'bad');
+    (isOwn(cur.id) ? `<p class="tx-small">${t('Партия с этим дебютом · уровень','Game in this opening · level')} ${ratingOf(cur.id)}</p>`
+      : explained(cur.id) ? `<p class="tx-small">${t('Партия мастеров · уровень','Master game · level')} ${ratingOf(cur.id)}</p>`
+      : `<p class="tx-small">${t('Рейтинг задачи','Puzzle rating')} ${ratingOf(cur.id)} · <a href="https://lichess.org/training/${cur.id}" target="_blank" rel="noopener">${t('Открыть на Lichess','Open on Lichess')}</a></p>`));
+  if(!cur.keepPrompt)setPrompt(ok?t('Решено за ','Solved in ')+(ms/1000).toFixed(1)+t(' с','s'):t('Задача вернётся на повторение','Saved for review'),ok?'good':'bad');
   buzz(ok ? 'done' : 'wrong');
   cur.onDone?.({ id: cur.id, ok, ms, hinted: cur.hinted });
 }
@@ -265,7 +273,8 @@ function tagChips(id, reveal) {
   if (!reveal) return '';
   const own = isOwn(id);
   const tags = own ? [...new Set(themesOf(id).slice(2))].filter(sectionFor) : themesOf(id).filter(t => sectionFor(t) || ['mateIn4', 'mateIn5', 'underPromotion', 'enPassant'].includes(t));
-  return tags.map(t => `<span class="tx-tag">${sectionFor(t)?.icon || ''} ${esc(sectionFor(t)?.name || tagName(t))}</span>`).join('');
+  const tag=k=>t(({mateIn4:'Мат в четыре хода',mateIn5:'Мат в пять ходов',underPromotion:'Слабое превращение',enPassant:'Взятие на проходе'})[k]||tagName(k),tagName(k));
+  return tags.map(t => `<span class="tx-tag">${sectionFor(t)?.icon || ''} ${esc(sectionFor(t)?.name || tag(t))}</span>`).join('');
 }
 function setTag(h) { $('#tx-tag').innerHTML = h; }
 function setNote(h) { $('#tx-note').innerHTML = h; }
@@ -331,7 +340,7 @@ function next() {
   const isReview = !!st.srs[id] && s.kind !== 'learn';
   startPuzzle(id, {
     showTheme: s.opts.showTheme ? true : false,
-    intro: s.opts.introFor?.(id) || (isReview ? '<p class="tx-small"> Review — you have seen this one before.</p>' : ''),
+    intro: s.opts.introFor?.(id) || (isReview ? t('<p>Повторение знакомой позиции</p>','<p>Review a familiar position</p>') : ''),
     onDone: r => {
       s.results.push(r);
       const firstTime = !st.srs[id];
@@ -367,10 +376,10 @@ function endSession() {
     setProgress(1,1,t('Готово','Done'));
     return;
   }
-  setTag(''); setNote(`<p><b>Session complete.</b> ${ok}/${n} solved first time in ${mins} min. Tactics rating: <b>${st.rating}</b>.</p>${s.opts.summary ? s.opts.summary(s) : ''}`);
+  setTag(''); setNote(`<p><b>${t('Серия завершена','Session complete')}</b> ${ok}/${n} ${t('с первой попытки за','first try in')} ${mins} ${t('мин. Рейтинг задач','min. Tactics rating')} <b>${st.rating}</b>.</p>${s.opts.summary ? s.opts.summary(s) : ''}`);
   setPrompt('');
-  setActions([{ label: 'Back to tactics', cls: 'primary', onClick: () => home() }, s.opts.again && { label: 'Another round', onClick: s.opts.again }]);
-  setProgress(1, 1, 'Done');
+  setActions([{ label:t('К тактике','Back to tactics'), cls: 'primary', onClick: () => home() }, s.opts.again && { label:t('Ещё серия','Another round'), onClick: s.opts.again }]);
+  setProgress(1,1,t('Готово','Done'));
 }
 
 // ---------------------------------------------------------------- modes
@@ -403,8 +412,8 @@ function mixed() {
   runSession('mixed', ids, { showTheme: false, again: mixed });
 }
 
-function learnTheme(t, sub) {
-  const L = SECTIONS[t];
+function learnTheme(topic, sub) {
+  const L = SECTIONS[topic];
   const seen = seenIds();
   const all = !sub ? L.pool : L.kind === 'opening' ? L.ids[sub] : L.pool.filter(id => themesOf(id).includes(sub));
   const personal = L.kind === 'opening' || L.kind === 'mistake';
@@ -429,12 +438,12 @@ function learnTheme(t, sub) {
   const name = !sub ? L.name : L.kind === 'opening' ? `${OWN_KINDS[sub].name} · ${L.name}` : `${LESSON_BY_ID[sub]?.name || sub} in the ${L.name}`;
   const pass = s => s.results.filter(r => r.ok).length >= Math.ceil(s.results.length * 0.6);
   runSession('learn', ids, {
-    section: t,
+    section: topic,
     showTheme: L.kind === 'pattern',
-    introFor: () => `<p class="tx-small">${esc(L.icon)} ${L.kind === 'opening' ? 'Opening' : L.kind === 'positional' ? 'Positional theme' : L.kind === 'mistake' ? 'Your pattern' : 'Pattern'}: <b>${esc(name)}</b></p>`,
-    onEnd: s => { if (pass(s)) { st.learned[t] = Date.now(); save(); } },
-    summary: s => pass(s) ? `<p> <b>${esc(L.name)}</b>: passed this round. Missed ones come back in mixed training.</p>` : `<p>Try this set again — aim for ${Math.ceil(s.results.length * 0.6)}/${s.results.length}.</p>`,
-    again: () => learnTheme(t, sub),
+    introFor: () => `<p class="tx-small">${esc(L.icon)} <b>${esc(name)}</b></p>`,
+    onEnd: s => { if (pass(s)) { st.learned[topic] = Date.now(); save(); } },
+    summary: s => pass(s)?t('<p>Тема зачтена. Пропущенные задачи вернутся в смешанной серии.</p>','<p>Passed. Missed puzzles return in mixed training.</p>'):'<p>'+t('Цель на следующий подход','Next target')+' · '+Math.ceil(s.results.length*.6)+'/'+s.results.length+'</p>',
+    again: () => learnTheme(topic, sub),
   });
 }
 
@@ -457,16 +466,16 @@ function woodpecker() {
 }
 function openWoodSheet() {
   const w = st.wood;
-  const rows = w.cycles.map((c, i) => `<tr><td>Cycle ${i + 1}</td><td>${Math.round(c.ms / 60000)} min</td><td>${Math.round(c.ok / w.set.length * 100)}%</td></tr>`).join('');
+  const rows = w.cycles.map((c, i) => `<tr><td>${t('Цикл','Cycle')} ${i + 1}</td><td>${Math.round(c.ms / 60000)}${t(' мин',' min')}</td><td>${Math.round(c.ok / w.set.length * 100)}%</td></tr>`).join('');
   const target = w.cycles.length ? Math.round(w.cycles[w.cycles.length - 1].ms / 2 / 60000) : null;
   openSheet('Woodpecker cycles', `
-    <p>The same <b>${w.set.length} puzzles</b>, solved again and again. Each cycle you'll recognise more instantly — aim to finish each cycle in about <b>half the time</b> of the last.</p>
-    <div class="tstats"><div class="ttile"><small>Cycle</small><b>${w.cycle}</b></div><div class="ttile"><small>Progress</small><b>${w.idx}/${w.set.length}</b></div><div class="ttile"><small>Target</small><b>${target ? target + ' min' : 'Accuracy'}</b></div></div>
-    ${rows ? `<table class="tx-table"><tr><th></th><th>Time</th><th>Accuracy</th></tr>${rows}</table>` : ''}
-    <div class="action-row" style="margin-top:14px"><button class="big-btn" id="wood-go">${w.idx ? 'Continue cycle' : 'Start cycle'} ${w.cycle} →</button></div>
+    <p>${t('Задач в наборе — '+w.set.length+'. Пройдите его несколько раз. Попробуйте сократить время вдвое, сохранив точность.',`The same <b>${w.set.length} puzzles</b>, solved again and again. Each cycle you'll recognise more instantly — aim to finish each cycle in about <b>half the time</b> of the last.` )}</p>
+    <div class="tstats"><div class="ttile"><small>${t('Цикл','Cycle')}</small><b>${w.cycle}</b></div><div class="ttile"><small>${t('Пройдено','Progress')}</small><b>${w.idx}/${w.set.length}</b></div><div class="ttile"><small>${t('Цель','Target')}</small><b>${target ? target + t(' мин',' min') : t('Точность','Accuracy')}</b></div></div>
+    ${rows ? `<table class="tx-table"><tr><th></th><th>${t('Время','Time')}</th><th>${t('Точность','Accuracy')}</th></tr>${rows}</table>` : ''}
+    <div class="action-row" style="margin-top:14px"><button class="big-btn" id="wood-go">${w.idx ? t('Продолжить цикл','Continue cycle') : t('Начать цикл','Start cycle')} ${w.cycle} →</button></div>
     <p class="small-note"><button class="abtn" id="wood-reset">${t('Собрать новый набор','Build a new set')}</button><br>${t('После подтверждения текущий набор и история его циклов будут заменены.','After confirmation, this replaces the current set and its cycle history.')}</p>`, (box, close) => {
     box.querySelector('#wood-go').onclick = () => { close(); woodRun(); };
-    box.querySelector('#wood-reset').onclick = () => { if (confirm('Start over with a new Woodpecker set?')) { st.wood = null; save(); close(); woodpecker(); } };
+    box.querySelector('#wood-reset').onclick = () => { if (confirm(t('Начать заново с новым набором задач?','Start over with a new Woodpecker set?'))) { st.wood = null; save(); close(); woodpecker(); } };
   });
 }
 function woodRun() {
@@ -476,8 +485,8 @@ function woodRun() {
   runSession('woodpecker', ids, {
     showTheme: false, autoNext: true,
     counter: s => `${resumeAt + s.i + 1}/${w.set.length}`,
-    after: r => { w.idx++; w.cur.ms += r.ms; if (r.ok) w.cur.ok++; if (w.idx >= w.set.length) { w.cycles.push({ ms: w.cur.ms, ok: w.cur.ok }); w.cycle++; w.idx = 0; w.cur = { start: Date.now(), ms: 0, ok: 0 }; toast('Cycle complete! '); } },
-    summary: () => `<p>Woodpecker: cycle ${w.cycle}, ${w.idx}/${w.set.length} done.</p>`,
+    after: r => { w.idx++; w.cur.ms += r.ms; if (r.ok) w.cur.ok++; if (w.idx >= w.set.length) { w.cycles.push({ ms: w.cur.ms, ok: w.cur.ok }); w.cycle++; w.idx = 0; w.cur = { start: Date.now(), ms: 0, ok: 0 }; toast(t('Цикл завершён','Cycle complete!')); } },
+    summary: () => `<p>${t('Цикл','Cycle')} ${w.cycle} · ${w.idx}/${w.set.length}</p>`,
     again: woodRun,
   });
 }
@@ -503,7 +512,7 @@ function spot() {
     const distract = SPOT.filter(x => !tags.includes(x)).sort(() => Math.random() - 0.5).slice(0, 3);
     const options = [correct, ...distract].sort(() => Math.random() - 0.5);
     setProgress(n-1,limit);
-    startPuzzle(id, { showTheme: false, keepPrompt: true, prompt: 'What pattern wins here?', onDone: () => {} });
+    startPuzzle(id, { showTheme: false, keepPrompt: true, prompt:t('Какой приём ведёт к победе?','What pattern wins here?'), onDone: () => {} });
     setActions([]);
     const box = $('#tx-options'); box.classList.remove('hidden');
     let left = 8, answered = false;
@@ -516,15 +525,15 @@ function spot() {
       if (ok) { streak++; right++; buzz('done'); } else { streak = 0; buzz('wrong'); }
       st.spot.best = Math.max(st.spot.best || 0, streak); save();
       box.querySelectorAll('.tx-opt').forEach(b => b.classList.add(b.dataset.o === correct ? 'right' : b.dataset.o === o ? 'wrong' : 'dim'));
-      setPrompt(ok ? `✓ ${esc(SECTIONS[correct].name)}!` : `✗ It was a <b>${esc(SECTIONS[correct].name.toLowerCase())}</b> — watch:`, ok ? 'good' : 'bad');
+      setPrompt(ok ? `✓ ${esc(SECTIONS[correct].name)}!` : `✗ ${t('Верный ответ','Correct answer')} · <b>${esc(SECTIONS[correct].name)}</b>`, ok ? 'good' : 'bad');
       cur.failed = true; await reveal();
       setTag(tagChips(id, true));
       box.classList.add('hidden');
-      setActions([{ label: n >= limit ? 'Finish' : 'Next →', cls: 'primary', onClick: () => n >= limit ? done() : round() }]);
+      setActions([{ label: n >= limit ? t('Итоги','Finish') : t('Дальше →','Next →'), cls: 'primary', onClick: () => n >= limit ? done() : round() }]);
     };
     box.querySelectorAll('.tx-opt').forEach(b => b.onclick = () => answer(b.dataset.o));
   };
-  const done = () => { $('#tx-options').classList.add('hidden'); cur = null; setTag(''); setNote(`<p><b>${right}/${limit}</b> patterns spotted. Best streak ever: <b>${st.spot.best}</b>.</p>`); setPrompt(''); setActions([{ label: 'Back to tactics', cls: 'primary', onClick: home }, { label: 'Play again', onClick: spot }]); };
+  const done = () => { $('#tx-options').classList.add('hidden'); cur = null; setTag(''); setNote(`<p><b>${right}/${limit}</b> ${t('верно. Лучшая серия','correct. Best streak')} <b>${st.spot.best}</b>.</p>`); setPrompt(''); setActions([{ label:t('К тактике','Back to tactics'), cls: 'primary', onClick: home }, { label:t('Ещё раз','Play again'), onClick: spot }]); };
   round();
 }
 
@@ -545,7 +554,7 @@ function suggestions(){
   const box=$('#suggestion');
   box.hidden=!pick;
   if(!pick)return;
-  box.querySelector('b').textContent=t('Сегодня · ','Today · ')+LESSON_BY_ID[pick.theme].name;
+  box.querySelector('b').textContent=t('Сегодня · ','Today · ')+SECTIONS[pick.theme].name;
   box.querySelector('small').textContent=t('Ошибок по теме за последние 50 задач: ','Misses in this theme over the last 50 puzzles: ')+pick.misses+'/'+pick.total;
   box.querySelector('button').textContent=t('Тренировать','Practice')+' · '+pick.ids.length;
   box.querySelector('button').onclick=()=>runSession('focus',pick.ids);
@@ -798,14 +807,14 @@ function home() {
   let personalHtml = '';
   if (OWN) {
     const o = OWN.overall;
-    personalHtml += `<div class="tx-report"><h2>From your last ${o.games} rapid games</h2><p>${esc(o.headline)}</p><button class="tx-link" id="report-more">Full breakdown ›</button></div>`;
-    for (const [side, title] of [['white', 'Your openings as White'], ['black', 'What you face as Black']]) {
+    personalHtml += `<div class="tx-report"><h2>${t('Последние партии в рапид','Recent rapid games')} · ${o.games}</h2><p>${esc(t('Победы · ничьи · поражения — '+[o.wins,o.draws,o.losses].join(' / '),o.headline))}</p><button class="tx-link" id="report-more">${t('Подробнее','Full breakdown')} ›</button></div>`;
+    for (const [side, title] of [['white',t('Ваши дебюты за белых','Your openings as White')],['black',t('Ваши дебюты за чёрных','What you face as Black')]]) {
       const list = ops.filter(x => x.side === side).sort((a, b) => (b.recent || 0) - (a.recent || 0) || (b.games || 0) - (a.games || 0));
-      if (list.length) personalHtml += `<div class="sec-h"><h2>${title}</h2><span>Built from games in your own lines</span></div><div class="tx-grid wide">${list.map(x => tile(x, `${x.recent ? x.recent + ' recent game' + (x.recent > 1 ? 's' : '') + ' · ' : ''}${x.pool.length} exercises`)).join('')}</div>`;
+      if (list.length) personalHtml += `<div class="sec-h"><h2>${title}</h2><span>${t('Из партий вашего репертуара','Built from games in your own lines')}</span></div><div class="tx-grid wide">${list.map(x => tile(x, `${x.recent ? x.recent + ' recent game' + (x.recent > 1 ? 's' : '') + ' · ' : ''}${x.pool.length} exercises`)).join('')}</div>`;
     }
-    if (mps.length) personalHtml += `<div class="sec-h"><h2>Your mistake patterns</h2><span>Most frequent in your games first</span></div><div class="tx-grid">${mps.map(x => tile(x, `${x.yours}× in your games · ${x.pool.length}`)).join('')}</div>`;
+    if (mps.length) personalHtml += `<div class="sec-h"><h2>${t('Типичные ошибки','Your mistake patterns')}</h2><span>${t('Сначала самые частые','Most frequent in your games first')}</span></div><div class="tx-grid">${mps.map(x => tile(x, `${x.yours}× in your games · ${x.pool.length}`)).join('')}</div>`;
   }
-  if (poss.length) personalHtml += `<div class="sec-h"><h2>Positional play: master games</h2><span>Quiet moves, explained in depth</span></div><div class="tx-grid">${poss.map(o => tile(o, `${o.pool.length} position${o.pool.length === 1 ? '' : 's'}`)).join('')}</div>`;
+  if (poss.length) personalHtml += `<div class="sec-h"><h2>${t('Позиционная игра · партии мастеров','Positional play · master games')}</h2><span>${t('Тихие ходы с пояснениями','Quiet moves explained')}</span></div><div class="tx-grid">${poss.map(o => tile(o, `${o.pool.length} position${o.pool.length === 1 ? '' : 's'}`)).join('')}</div>`;
   $('#personal').innerHTML = personalHtml;
   $('#personal').querySelectorAll('.tx-pat').forEach(b => b.onclick = () => lesson(b.dataset.t));
   if ($('#report-more')) $('#report-more').onclick = report;
@@ -823,13 +832,14 @@ function home() {
   search.oninput();
   show('home');
 }
-const patName = k => OWN_PATTERNS.find(p => p.key === k)?.name || k;
+const patName = k => SECTIONS['mp:'+k]?.name || OWN_PATTERNS.find(p => p.key === k)?.name || k;
 function patBars(by) {
   const rows = Object.entries(by || {}).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]); const max = Math.max(1, ...rows.map(x => x[1]));
   return rows.length ? `<div class="tx-bars">${rows.map(([k, n]) => `<div><span>${esc(patName(k))}</span><i><b style="width:${n / max * 100}%"></b></i><em>${n}</em></div>`).join('')}</div>` : '';
 }
 function report() {
   const o = OWN.overall;
+  if(t(true,false))return openSheet('Партии в рапид · '+o.games,`<p>Победы · ничьи · поражения — ${o.wins} / ${o.draws} / ${o.losses}</p><p>Рейтинг ${o.ratingFrom} → ${o.ratingTo}</p><h3>Типичные ошибки</h3>${patBars(o.byPattern)}`);
   openSheet(`Your last ${o.games} rapid games`, `
     <p>${o.wins} wins, ${o.draws} draws, ${o.losses} losses · rating ${o.ratingFrom} → ${o.ratingTo}</p>
     ${o.summary.map(x => `<p>${esc(x)}</p>`).join('')}
@@ -850,19 +860,21 @@ function lesson(topic) {
       ${L.focus?.length ? `<h3>What to look for</h3><ul>${L.focus.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       <h3>Practise</h3>
       <div class="tx-kinds">${Object.entries(OWN_KINDS).filter(([k]) => L.ids[k].length).map(([k, K]) => `<button class="tx-kind" data-sub="${k}"><span class="ic">${K.icon}</span><span><b>${esc(K.name)}</b><small>${esc(K.blurb)}</small></span><em>${L.ids[k].length}</em></button>`).join('')}</div>`;
-    go = `Mixed set of ${n} from this opening →`;
-    note = 'Every position comes from a real game that followed your own opening moves. Each one has a written explanation after you solve it.';
+    body=t(`<p class="tx-line">${esc(L.line.replace(' without ',' без ').replace(' with ',' с '))}</p><p>${L.side==='white'?'Белыми':'Чёрными'} · партий за полгода — ${L.games||0}</p>
+     <h3>Типичные ошибки</h3>${patBars(L.byPattern)}<h3>Выберите задачу</h3>`+body.slice(body.indexOf('<div class="tx-kinds">')),body);
+    go = t('Смешанная серия · '+n,`Mixed set of ${n} from this opening →`);
+    note = t('Позиции из партий с этим дебютом. После решения вы увидите разбор.','Every position comes from a real game that followed your own opening moves. Each one has a written explanation after you solve it.');
   } else if (L.kind === 'mistake') {
-    body = `<p class="tx-idea">${esc(L.idea)}</p>${L.yours ? `<p class="tx-personal">This happened ${L.yours} time${L.yours > 1 ? 's' : ''} in your last ${OWN.overall.games} rapid games.</p>` : ''}
+    body = `<p class="tx-idea">${esc(L.idea)}</p>${L.yours ? `<p class="tx-personal">${t('Случаев в последних партиях','Recent occurrences')} · ${L.yours} / ${OWN.overall.games}</p>` : ''}
       <h3>${t('На что обратить внимание','What to look for')}</h3><ul>${L.look.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    go = `Practise ${n} from all your openings →`;
-    note = 'Positions come from real games in your opening lines, mixed across openings.';
+    go = t('Начать серию · '+n,`Practise ${n} from all your openings →`);
+    note = t('Позиции из разных дебютов вашего репертуара.','Positions from across your repertoire.');
   } else {
     body = `<p class="tx-idea">${esc(L.idea)}</p>${L.kind === 'positional' ? L.paras.map(x => `<p>${esc(x)}</p>`).join('') : ''}
       <h3>${t('На что обратить внимание','What to look for')}</h3><ul>${L.look.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
 
     go = t('Начать серию','Start round')+' · '+n+' / '+L.pool.length;
-    note = L.kind === 'positional' ? 'There is no winning tactic in these positions. After each one you get a full explanation of why the move is best.' : t('Для зачёта решите с первой попытки','First-try target')+' '+Math.ceil(n*.6)+' / '+n;
+    note = L.kind === 'positional' ? t('Найдите позиционный ход. После решения вы увидите объяснение.','Find a positional move. Each solution includes an explanation.') : t('Для зачёта решите с первой попытки','First-try target')+' '+Math.ceil(n*.6)+' / '+n;
   }
   $('#lesson').innerHTML = `
     <button class="back tx-back" id="lesson-back">← ${t('Тактика','Tactics')}</button>
@@ -870,7 +882,7 @@ function lesson(topic) {
       <div class="tx-lesson-ic">${L.icon}</div>
       <h1>${esc(L.name)}</h1>
       ${body}
-      ${r ? `<p class="tx-small">Your record: ${r.ok}/${r.tries} first-try (${Math.round(r.ok / r.tries * 100)}%), avg ${(r.ms / r.tries / 1000).toFixed(1)}s.</p>` : ''}
+      ${r ? `<p class="tx-small">${t('Успешные попытки','Successful attempts')} · ${r.ok}/${r.tries} (${Math.round(r.ok/r.tries*100)}%) · ${t('Среднее время','Average time')} ${(r.ms/r.tries/1000).toFixed(1)}${t(' с','s')}</p>` : ''}
       <button class="big-btn" id="lesson-go">${go}</button>
       <p class="small-note">${note}</p>
     </div>`;
@@ -885,7 +897,7 @@ function openSheet(title, html, onMount) {
   root.innerHTML = `<dialog class="sheet-back" aria-labelledby="sheet-heading"><div class="sheet"><div class="grab"></div><header><h3 id="sheet-heading">${esc(title)}</h3><button class="x" aria-label="Close">✕</button></header><div class="content">${html}</div></div></dialog>`;
   const dialog=root.querySelector('dialog');
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
-  if(title==='Woodpecker cycles')showPage(dialog,'wood');
+  if(title==='Woodpecker cycles')showPage(dialog,'wood',t('Циклы «Дятел»','Woodpecker cycles'));
   else if(title==='How this works')showPage(dialog,'why',t('Как работает тактика','How tactics work'));
   else showPage(dialog,'report',title);
   const close=()=>dialog.close();
@@ -894,14 +906,19 @@ function openSheet(title, html, onMount) {
   onMount?.(root.querySelector('.content'), close);
 }
 function why() {
-  openSheet('How this works', `<div class="help">
+  openSheet('How this works', t(`<div class="help">
+    <h4>Как научиться замечать тактику</h4><p>Начните с одной темы. Прочитайте подсказки и решите серию похожих задач. Для зачёта нужно решить с первой попытки не меньше 60%.</p>
+    <h4>Смешанная тренировка</h4><p>Здесь тема скрыта. Перед ходом проверьте шахи, взятия и угрозы. Пропущенная задача вернётся ещё раз в этой серии, затем попадёт в расписание повторений.</p>
+    <h4>Циклы «Дятел»</h4><p>Проходите один набор до 120 задач несколько раз. Сначала следите за точностью, затем попробуйте сократить время.</p>
+    <h4>Узнать мотив</h4><p>За восемь секунд определите название приёма. После ответа посмотрите решение на доске.</p>
+    <h4>Режим занятий</h4><p>Попробуйте заниматься по 15–20 минут в день. После ошибки разберите, какую угрозу вы упустили.</p></div>`, `<div class="help">
     <h4>Pattern recognition is the skill</h4><p>Strong players don't calculate everything — they recognise familiar patterns ("chunks") and calculate only the promising ideas. The aim is to see each motif so many times, in so many settings, that you spot it instantly.</p>
     <h4>1 · Learn a pattern (themed practice)</h4><p>New motifs are easiest to learn in a block of similar puzzles with the theme named. Each lesson gives the idea and what to look for, then a round of puzzles ramping up to your level.</p>
     <h4>2 · Mixed training (interleaving + spaced retrieval)</h4><p>Once you know a pattern, practise it mixed with everything else and the theme hidden — in a game nobody tells you which tactic is there. Mixed practice feels harder but is remembered better. Puzzles you miss come back a few puzzles later, then again after 1, 3, 7, 16… days. Weak patterns show up more often.</p>
     <h4>3 · Woodpecker cycles (repetition to automaticity)</h4><p>Solve one fixed set of 120 puzzles, then do it again faster, and again. Repetition turns slow calculation into instant recognition.</p>
     <h4>4 · Spot the pattern (recognition speed)</h4><p>Eight seconds to name the tactic. This trains the "what's going on here?" step that comes before calculating.</p>
     <h4>Tips</h4><ul><li>Little and often beats one long session — 15–20 minutes a day.</li><li>Before moving, check every check, capture and threat.</li><li>When you miss one, read why: the note names the pattern.</li></ul>
-  </div>`);
+  </div>`));
 }
 
 document.querySelectorAll('.tx-mode[data-go]').forEach(b => b.onclick = () => { buzz('tap'); ({ mixed, woodpecker, spot, why })[b.dataset.go](); });
@@ -912,6 +929,7 @@ $('#spot small').textContent=t('8 секунд на ответ','8 seconds each'
 $('[data-go=why] b').textContent=t('Как тренироваться','How this works');
 $('[data-go=why] small').textContent=t('Режимы и повторения','Modes and reviews');
 $('#patterns-title').textContent=t('Тактические мотивы','Learn the patterns');
+$('.tx-home .footer').innerHTML=t('Источник задач — <a href="https://database.lichess.org/">открытая база Lichess</a>. Уроки и методика — OpenReps.',$('.tx-home .footer').innerHTML);
 setupDrills();
 home();
 if(new URLSearchParams(location.search).get('practice')==='endgames'){

@@ -1,3 +1,4 @@
+import {collect} from './trends.js';
 import {showPage} from './tool-page.js';
 import { t } from "./language.js";
 import {parseGames,gameList} from './game-review.js';
@@ -71,7 +72,17 @@ async function ratings(site,user){
   return scores;
 }
 
-async function fetchGames(site, user, color) {
+export async function refreshRatings(site,user,signal){
+  const scores=await ratings(site,user);
+  signal.throwIfAborted();
+  const link=linked(site);
+  if(!Object.keys(scores).length||link?.user!==user)return;
+  const history=link.history||[];
+  if(JSON.stringify(history.at(-1)?.scores)!==JSON.stringify(scores))history.push({time:Date.now(),scores});
+  profile.setItem(linkKey(site),JSON.stringify({...link,scores,history:history.slice(-30)}));
+}
+
+export async function fetchGames(site, user, color, archives) {
   const name = encodeURIComponent(user.toLowerCase());
   const get=(url,kind='games',month='')=>request(site,url,AbortSignal.timeout(23000),{kind,user,color,month});
   if (site === "lichess") {
@@ -86,10 +97,9 @@ async function fetchGames(site, user, color) {
     if(text.trim()&&!text.trimStart().startsWith('['))throw Error('unexpected format');
     return text;
   }
-  const response = await get(
-    "https://api.chess.com/pub/player/" + name + "/games/archives", "archives",
-  );
-  const url = (await response.json()).archives.at(-1);
+  const load=async()=> (await (await get("https://api.chess.com/pub/player/"+name+"/games/archives","archives")).json()).archives;
+  const months=archives?(archives.months??=await load()):await load();
+  const url=months.at(-1);
   if (!url) return "";
   if(new URL(url).origin!=='https://api.chess.com')throw Error();
   const archive = await (await get(url,'games',new URL(url).pathname.split('/').slice(-2).join('/'))).json();
@@ -108,9 +118,9 @@ async function fetchGames(site, user, color) {
 function sample(games,previous=[]){
   // Games sharing an opening can have entirely different endings.
   const prior=new Map(previous.map(g=>[(g.notation||g.start).join(' '),g]));
-  return games.map(({start,eco,outcome,notation,opponent,date,phases})=>{
+  return games.map(({start,eco,outcome,notation,opponent,date,phases,source,time,mode,rating})=>{
     const old=prior.get(notation.join(' '));
-    return {start,eco,outcome,notation,opponent,date,phases,checks:old?.checks,scores:old?.scores,marks:old?.marks};
+    return {start,eco,outcome,notation,opponent,date,phases,source,time,mode,rating,checks:old?.checks,scores:old?.scores,marks:old?.marks};
   });
 }
 export function saveChecks(site,account){
@@ -120,13 +130,15 @@ export function saveChecks(site,account){
     if(account[color]?.sampleTime&&current[color]?.sampleTime===account[color].sampleTime)
       current[color].sample=account[color].sample;
   }
+  current.trend=collect(current);
   profile.setItem(linkKey(site),JSON.stringify(current));
 }
 
-export async function syncSample(site,user,archive){
-  const sides={};
+export async function syncSample(site,user,archive,signal){
+  const sides={},archives={};
   for(const color of ['white','black']){
-    const text=archive??await fetchGames(site,user,color);
+    const text=archive??await fetchGames(site,user,color,archives);
+    signal?.throwIfAborted();
     const {games}=parseGames(text,color,user);
     const unique=[...new Map(games.map(g=>[g.gameId,g])).values()];
     sides[color]=unique;
@@ -134,10 +146,38 @@ export async function syncSample(site,user,archive){
   if(!sides.white.length&&!sides.black.length)throw Error('empty');
   const previous=linked(site);
   const link=previous?.user.toLowerCase()===user.toLowerCase()?previous:{user};
+  if(signal&&link.user!==previous?.user)throw Error('changed');
+  const prior={trend:link.trend};
+  if(!archive)link.lastSync=Date.now();
   for(const color of ['white','black']){
     if(archive&&!sides[color].length)continue;
-    link[color]={...link[color],sample:sample(sides[color],link[color]?.sample),sampleTime:Date.now()};
+    const old=link[color]?.sample||[];
+    const fresh=sample(sides[color],old);
+    // The old format had neither a public URL nor a clock. Match each
+    // legacy record only once so identical games on one day stay distinct.
+    const legacyKey=g=>[g.date,g.opponent,(g.notation||g.start).join(' ')].join('/');
+    const counts=new Map();
+    for(const game of fresh){
+      const id=legacyKey(game);
+      counts.set(id,(counts.get(id)||0)+1);
+    }
+    prior[color]={sample:[]};
+    if(!archive){
+      const key=g=>g.source||[g.date,g.time,g.opponent,(g.notation||g.start).join(' ')].join('/');
+      const ids=new Set(fresh.map(key));
+      for(const game of old){
+        const id=legacyKey(game);
+        if(!game.source&&!game.time&&counts.get(id)){
+          counts.set(id,counts.get(id)-1);
+          continue;
+        }
+        prior[color].sample.push(game);
+        if(!ids.has(key(game)))fresh.push(game);
+      }
+    }else prior[color].sample=old;
+    link[color]={...link[color],sample:fresh.slice(0,50),sampleTime:Date.now()};
   }
+  link.trend=collect(prior);
   profile.setItem(linkKey(site),JSON.stringify(link));
 }
 
@@ -235,6 +275,7 @@ export function leaks(course, deck, practice) {
   archive.onchange=()=>{if(archive.files.length)find('#run').click()};
   find('#unlink').onclick=()=>{
     profile.removeItem(linkKey(site.value));
+    profile.removeItem('tempo.auto-review.'+site.value);
     site.onchange();
   };
   site.onchange = () => {

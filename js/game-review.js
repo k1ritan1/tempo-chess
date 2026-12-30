@@ -24,8 +24,13 @@ export function parseGames(text,color,user=''){
       ((result==='1-0')===(color==='white')?'win':'loss'):'unknown';
     const source=h.Link || (/^https:\/\/lichess\.org\/(?:game\/)?[a-zA-Z0-9]{8}/.test(h.Site)?h.Site:null);
     const gameId=source || [h.Date,h.UTCTime,h.White,h.Black,game.history().join(' ')].join('|');
+    const publicLink=source?.match(/^https:\/\/(?:(?:www\.)?chess\.com\/game\/(?:live|daily)\/\d+|lichess\.org\/(?:game\/)?[a-zA-Z0-9]{8})(?=$|[/?#])/i)?.[0];
     const notation=history.map(m=>m.san);
-    games.push({gameId,moves,history,outcome,notation,phases:timeline(history),start:notation.slice(0,20),eco:h.ECO,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
+    const [base,inc]=String(h.TimeControl||'').split('+').map(Number);
+    const seconds=base+40*(inc||0);
+    const mode=!seconds?null:seconds<180?'bullet':seconds<600?'blitz':seconds<1800?'rapid':'long';
+    const rating=Number(h[side+'Elo'])||null;
+    games.push({gameId,source:publicLink,time:h.UTCTime,mode,rating,moves,history,outcome,notation,phases:timeline(history),start:notation.slice(0,20),eco:h.ECO,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
     if(games.length===50)break;
   }
   return {games,skipped};

@@ -1,17 +1,19 @@
 import {compass} from './compass.js';
-import {t,english} from './language.js';
+import {t,english,lang} from './language.js';
 import {profile} from './profile.js';
 import {listCourses,loadCourse} from './courses.js';
 import {names} from './ru.js';
 import {tourLink,showGuide} from './guides.js';
 import {timeStats} from './timer.js';
 import {icon} from '../vendor/rail.js';
-import {getProgress,getSettings} from './store.js';
+import {getProgress,getSettings,saveSettings} from './store.js';
 import {Chessground} from '../vendor/chessground.min.js';
-import {applyTheme,pieceUrl,BOARDS} from './theme.js';
+import {themes,applyTheme,pieceUrl,BOARDS} from './theme.js';
 import {Chess} from '../vendor/chess.js';
+import {study} from './study.js';
 import {personal} from './personal.js';
 
+applyTheme(getSettings());
 const query=new URLSearchParams(location.search);
 const courses=listCourses();
 const current=courses.find(c=>c.id===(query.get('course')||profile.getItem('tempo:last'))) || courses.find(c=>c.id==='italian');
@@ -179,6 +181,18 @@ function render(){
  const heading=page==='home'?t('Сегодня','Today’s practice'):destinations[page]?.[0]||items.tour[0];
  document.title=heading+' · Tempo';
  add(content,'h1',heading);
+ if(page==='settings'||page==='home'){
+  const label=add(content,'label',t('Тема интерфейса','Interface theme'),'goal');
+  const select=add(label,'select');
+  select.name='interfaceTheme';
+  for(const name of themes)select.add(new Option(name,name.toLowerCase()));
+  select.value=document.documentElement.dataset.ui;
+  select.onchange=()=>{
+   const settings={...getSettings(),interfaceTheme:select.value};
+   saveSettings(settings);
+   applyTheme(settings);
+  };
+ }
  if(page==='progress'){
   personal(content);
   link(content,t('Позиции курса','Course positions')+' · '+title(current),action('progress'));
@@ -218,7 +232,37 @@ function render(){
   for(const id of ['review','mixed','end'])row(practice,id,false);
   const side=add(grid,'section');
   add(side,'h3',t('Быстрый доступ','Quick access'));
-  for(const id of ['board','games','blind'])row(side,id,false);
+  const analyze=add(side,'button',items.board[0],'path-link');
+  analyze.disabled=true;
+  const stats=add(side,'button',t('Моя статистика','My statistics'),'path-link');
+  for(const id of ['games','blind'])row(side,id,false);
+  const tools=add(content,'div',null,'home-tools');
+  tools.hidden=true;
+  function collapse(){
+   tools.querySelector('dialog[open]')?.close();
+   tools.replaceChildren();
+   tools.hidden=true;
+   for(const button of [stats,analyze])button.setAttribute('aria-expanded','false');
+  }
+  function toggle(button,renderTool){
+   const active=button.getAttribute('aria-expanded')==='true';
+   collapse();
+   if(active)return;
+   button.setAttribute('aria-expanded','true');
+   tools.hidden=false;
+   renderTool();
+   tools.scrollIntoView({block:'nearest'});
+  }
+  stats.onclick=()=>toggle(stats,()=>{
+   add(tools,'button',t('Закрыть','Close'),'close-stats').onclick=()=>{collapse();stats.focus()};
+   personal(tools);
+  });
+  collapse();
+  const report=add(content,'section',null,'game-report');
+  import('./game-report.js').then(({gameReport})=>gameReport(report,(fen,color,source)=>{
+   collapse();
+   toggle(analyze,()=>study(fen,color,tools,()=>{collapse();source.focus()}));
+  }));
   if(!count){
    const intro=link(practice,t('Как играть?','Take a tour'),items.tour[1],'intro-link');
    practice.querySelector('.primary-link').after(intro);
@@ -229,10 +273,87 @@ function render(){
    const plan=makePlan(c,progress);
    const order=plan.popular?plan.ids:[...plan.ids].sort((a,b)=>a-b);
    const next=order.find(i=>!Object.hasOwn(progress.discovered,i));
-   const line=c.lines[next??order[0]];
+   const id=next??order[0];
+   const line=c.lines[id];
    const game=new Chess(line.moves.startFen||line.fen);
    for(const m of line.moves.slice(0,5))game.move(m);
-   draw(board,game,(line.color||c.color)==='black');
+   const color=line.color||c.color;
+   draw(board,game,color==='black');
+   analyze.disabled=false;
+   analyze.onclick=()=>toggle(analyze,()=>study(game.fen(),color,tools,()=>{
+    collapse();
+    analyze.focus();
+   }));
+   const learned=plan.ids.filter(i=>Object.hasOwn(progress.discovered,i)).length;
+   const coverage=add(practice,'div',null,'coverage');
+   practice.querySelector('p').after(coverage);
+   add(coverage,'small',t('Изучено по плану','Plan coverage')+' · '+learned+' / '+plan.ids.length);
+   const bar=add(coverage,'progress');
+   bar.max=plan.ids.length||1;
+   bar.value=learned;
+   bar.ariaLabel=coverage.textContent;
+   const notation=add(practice,'div',game.pgn().split('\n').at(-1).replace(/\s*\*$/, ''),'book-moves');
+   practice.querySelector('h2').after(notation);
+   const counts=plan.scores[id].counts;
+   if(counts.length){
+    const charts=add(content,'div',null,'course-charts');
+    const chart=add(charts,'section',null,'frequency-chart');
+    add(chart,'h3',t('Как часто встречается начало','Opening frequency'));
+    add(chart,'p',line.moves.slice(0,plan.start-1).join(' ')+' · '+(plan.source==='twic'?'TWIC':'Lichess')+' · '+plan.games.toLocaleString(lang)+t(' партий',' games'));
+    const options=add(chart,'div',null,'chart-mode');
+    const modes=[t('Число партий','Games'),t('Доля от предыдущего хода','Share of previous move')];
+    const rows=add(chart,'div',null,'chart-rows');
+    const note=add(chart,'small');
+    const percent=new Intl.NumberFormat(lang,{style:'percent',maximumFractionDigits:1});
+    const switches=modes.map((label,index)=>{
+     const button=add(options,'button',label);
+     button.onclick=()=>renderChart(index);
+     return button;
+    });
+    function renderChart(relative){
+     switches.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===relative)));
+     rows.replaceChildren();
+     for(const [i,n] of counts.entries()){
+      const row=add(rows,'div');
+      const ply=plan.start+i;
+      const ratio=n/(relative&&i?counts[i-1]:counts[0]);
+      add(row,'span',Math.ceil(ply/2)+(ply%2?'. ':'… ')+line.moves[ply-1]);
+      const track=add(row,'i');
+      add(track,'b').style.width=100*ratio+'%';
+      add(row,'span',relative?percent.format(ratio):n.toLocaleString(lang));
+      if(ply===game.history().length)row.className='shown-ply';
+     }
+     note.textContent=relative?t('Первая строка — 100%. Далее показана доля партий, в которых после предыдущего хода сыграли указанный ход.','The first row is 100%. Each next row shows the share of the preceding games that continued with this move.'):t('Число партий с той же последовательностью ходов. Длина полосы дана относительно первой строки.','Games matching the sequence through each move. Bars are relative to the first row.');
+     if(rows.querySelector('.shown-ply'))note.textContent+=t(' Янтарным выделена позиция на доске.',' Amber marks the position on the board.');
+    }
+    renderChart(0);
+    // A transposition may have a different sample. Match the entire SAN prefix.
+    const depth=game.history().length;
+    const base=counts[depth-plan.start];
+    if(base){
+     const replies=new Map();
+     const prefix=line.moves.slice(0,depth).join(' ');
+     for(const index of plan.ids){
+      const moves=c.lines[index].moves;
+      const n=plan.scores[index].counts[depth+1-plan.start];
+      if(n&&moves.slice(0,depth).join(' ')===prefix)replies.set(moves[depth],n);
+     }
+     if(replies.size){
+      const side=add(charts,'section',null,'frequency-chart replies');
+      add(side,'h3',t('Ответы из плана','Replies in your plan'));
+      add(side,'p',t('После ','After ')+line.moves[depth-1]+' · '+base.toLocaleString(lang)+t(' партий',' games'));
+      const list=add(side,'div',null,'chart-rows');
+      for(const [move,n] of [...replies].sort((a,b)=>b[1]-a[1])){
+       const row=add(list,'div');
+       add(row,'span',move);
+       const track=add(row,'i');
+       add(track,'b').style.width=100*n/base+'%';
+       add(row,'span',percent.format(n/base));
+      }
+      add(side,'small',t('Доля всех партий с этим началом. Ходы вне плана не показаны.','Share of all games with this opening sequence. Moves outside your plan are omitted.'));
+     }
+    }
+   }
    const review=practice.querySelector('.path-link');
    if(c.section==='personal')review.remove();
    else{

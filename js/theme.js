@@ -14,8 +14,11 @@ export function pieceUrl(set, color, role) { // color: 'w'|'b', role letter
   return new URL(`../vendor/pieces/${set}/${color}${role}.svg`, import.meta.url).href;
 }
 
+export const themes=['Graphite','Theory','Distribution'];
+
 export function applyTheme(settings) {
   const [light, dark] = BOARDS[settings.board] || BOARDS.default;
+  document.documentElement.dataset.ui=themes.some(name=>name.toLowerCase()===settings.interfaceTheme)?settings.interfaceTheme:'graphite';
   const root = document.documentElement.style;
   root.setProperty('--light-sq', light);
   root.setProperty('--dark-sq', dark);

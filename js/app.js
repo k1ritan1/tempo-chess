@@ -16,7 +16,7 @@ import { Chessground } from '../vendor/chessground.min.js';
 import { Chess } from '../vendor/chess.js';
 import { loadCourse } from './courses.js';
 import { getSettings, saveSettings, getProgress, saveProgress, resetProgress } from './store.js';
-import { applyTheme, BOARDS, PIECE_SETS, pieceUrl } from './theme.js';
+import { themes, applyTheme, BOARDS, PIECE_SETS, pieceUrl } from './theme.js';
 import { promptFor, autoExplain } from './explain.js';
 import { evaluate, haptic, confetti, toast } from './fx.js';
 import { toPgn } from './pgn.js';
@@ -273,6 +273,7 @@ function setCoach(tag, html) {
   $('#coach-text').innerHTML = (tag ? `<span class="tag">${esc(tag)}</span>` : '') + html;
   const n = $('#coach-text');
   n.scrollTop = 0;
+  $('#bubble').scrollTop = 0;
   requestAnimationFrame(() => n.classList.toggle('fade', n.scrollHeight > n.clientHeight + 4));
 }
 $('#coach-text').addEventListener('scroll', e => { const n = e.target; n.classList.toggle('fade', n.scrollTop + n.clientHeight < n.scrollHeight - 4); });
@@ -1093,6 +1094,9 @@ function openSettings() {
 
     <div class="group-h"><b>Looks</b><span>Every course</span></div>
     <div class="group">
+      <div class="gi"><div class="lbl">${t('Тема интерфейса','Interface theme')}</div><div class="swatches">
+        ${themes.map(name=>`<button data-ui="${name.toLowerCase()}" class="swatch ${document.documentElement.dataset.ui===name.toLowerCase()?'on':''}">${name}</button>`).join('')}
+      </div></div>
       <div class="gi"><div class="lbl">Board</div><div class="swatches">${boards}</div></div>
       <div class="gi"><div class="lbl">Pieces</div><div class="swatches">${pieces}</div></div>
       <div class="gi"><div class="lbl">Coach text size</div><div class="swatches">${sizes.map(([k, l, px]) => `<button class="swatch ${settings.textSize === k ? 'on' : ''}" data-size="${k}"><span class="sq" style="display:grid;place-items:center;background:#fff;color:#111;font-weight:800;font-size:${px}px">Aa</span>${l}</button>`).join('')}</div></div>
@@ -1134,7 +1138,7 @@ function openSettings() {
       buzz('tap');
     });
     const pickSw = (attr, key) => box.querySelectorAll(`[data-${attr}]`).forEach(b => b.onclick = () => { settings[key] = b.dataset[attr]; saveSettings(settings); applyTheme(settings); buzz('tap'); box.querySelectorAll(`[data-${attr}]`).forEach(x => x.classList.toggle('on', x === b)); });
-    pickSw('board', 'board'); pickSw('pieces', 'pieces'); pickSw('size', 'textSize');
+    pickSw('ui','interfaceTheme'); pickSw('board', 'board'); pickSw('pieces', 'pieces'); pickSw('size', 'textSize');
     mountBoardSize(box.querySelector('#board-size'));
     box.querySelector('#go-lines').onclick = () => { close(); openLinePopover($('#line-pick')); };
     box.querySelector('#go-help').onclick = () => { location.assign('index.html?page=help'); };

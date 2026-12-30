@@ -6,7 +6,7 @@ import { Chessground } from "../vendor/chessground.min.js";
 import { botMove } from "./bot.js";
 
 import { explorer } from "./explorer.js";
-export function study(fen, color) {
+export function study(fen, color, container, onExit) {
   const game = new Chess(fen);
   const dialog = document.createElement("dialog");
   dialog.className = "plan-dialog study";
@@ -15,8 +15,18 @@ export function study(fen, color) {
     <p id="status"></p><button hidden id="syzygy"></button> <output id="outcome"></output>
     <div class="presets"><button id="engine">Доиграть со Stockfish</button><select aria-label="Уровень"><option value="1">Легко</option><option value="3" selected>Средне</option><option value="5">Сложно</option></select></div>
     <div class="live-controls"></div><div class="frequencies" hidden></div>`;
-  document.body.append(dialog);
-  showPage(dialog,'study');
+  if(container){
+    container.append(dialog);
+    dialog.querySelector('#undo').textContent=t('↶ Назад','↶ Undo');
+    dialog.querySelector('#exit').textContent=t('Закрыть ×','Close ×');
+    dialog.querySelector('select').ariaLabel=t('Уровень','Level');
+    const levels=[t('Легко','Easy'),t('Средне','Medium'),t('Сложно','Hard')];
+    dialog.querySelectorAll('option').forEach((option,i)=>option.textContent=levels[i]);
+    dialog.show();
+  }else{
+    document.body.append(dialog);
+    showPage(dialog,'study');
+  }
   const find = (selector) => dialog.querySelector(selector);
   const tablebase=bindTablebase(find("#syzygy"),find("#outcome"));
   const live = explorer(find(".live-controls"), find(".frequencies"));
@@ -104,7 +114,9 @@ export function study(fen, color) {
     tablebase(null);
     live.destroy();
     board.destroy();
+    const attached=dialog.isConnected;
     dialog.remove();
+    if(attached)onExit?.();
   };
   update();
 }

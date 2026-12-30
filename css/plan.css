@@ -1,7 +1,7 @@
 .plan-dialog {
   color-scheme: dark;
-  background: #1b222e;
-  color: white;
+  background: var(--panel);
+  color: var(--text);
   width: min(420px, 94vw);
   border: 1px solid #404856;
   border-radius: 20px;
@@ -32,12 +32,12 @@
 }
 .plan-dialog input[type="range"] {
   width: 100%;
-  accent-color: #96eac2;
+  accent-color: var(--mint);
 }
 .plan-dialog :is(button, select, kbd, input[type="number"]),
 .plan-tools button {
-  background: #303b4b;
-  color: white;
+  background: var(--panel-2);
+  color: var(--text);
   border-radius: 9px;
   padding: 9px;
   border: 0;
@@ -48,13 +48,13 @@
   cursor: pointer;
 }
 .plan-dialog #depth-go {
-  background: #96eac2;
-  color: #102e22;
+  background: var(--mint);
+  color: var(--bg);
   font-weight: 700;
 }
 .plan-dialog p {
   font-size: 14px;
-  color: #becada;
+  color: var(--muted);
   margin: 16px 0;
 }
 .plan-tools {
@@ -141,7 +141,7 @@
   font-size: 12px;
   white-space: nowrap;
   background: transparent;
-  color: #acb4c1;
+  color: var(--muted);
   padding: 5px 4px;
   cursor: pointer;
 }
@@ -166,21 +166,21 @@
   scrollbar-width: thin;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: #bdbdc9;
+  color: var(--muted);
 }
 .frequencies[hidden] {
   display: none;
 }
 .frequencies b {
-  color: #fafafa;
+  color: var(--text);
   font-size: 13px;
   letter-spacing: 0;
 }
 .explorer-settings input[type="password"] {
   width: 100%;
-  border: 1px solid #505463;
-  background: #121622;
-  color: white;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
   border-radius: 9px;
   padding: 12px;
 }
@@ -200,9 +200,9 @@
   flex-shrink: 0;
 }
 #openings {
-  background: #1d1d24;
-  color: #fff;
-  border: 1px solid #383741;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
   border-radius: 18px;
   padding: 18px;
   width: min(94vw, 420px);
@@ -223,7 +223,7 @@
   border: 0;
   padding: 10px;
   border-radius: 8px;
-  background: #292932;
+  background: var(--panel-2);
   color: inherit;
 }
 #filter,
@@ -232,7 +232,8 @@
   margin: 6px 0;
 }
 #openings button[aria-pressed="true"] {
-  background: #6133ad;
+  color:var(--bg);
+  background: var(--mint);
 }
 #side button {
   flex: 1;
@@ -245,11 +246,11 @@
   background: transparent;
   text-align: left;
 }
-#choices button:hover {
-  background: #393743;
+#choices button:hover:not([aria-pressed=true]) {
+  background: var(--panel-2);
 }
 #choices small {
-  color: #c6c2ce;
+  color: var(--muted);
 }
 #rates {
   max-width: 100%;
@@ -267,8 +268,8 @@
   }
 }
 .frequencies .last-frequency {
-  color: #b897ff;
-  border-right: 1px solid #494351;
+  color: var(--mint);
+  border-right: 1px solid var(--line);
   padding-right: 11px;
 }
 .trainer-page .plan-tools {
@@ -327,9 +328,9 @@
   z-index: 10;
   font: 750 clamp(11px, 1.7vh, 15px)/1.35 system-ui;
   font-variant-numeric: tabular-nums;
-  color: white;
-  background: #50249d;
-  border: 1.5px solid #fff;
+  color: var(--bg);
+  background: var(--mint);
+  border: 1.5px solid var(--bg);
   border-radius: 30px;
   padding: 2px 6px;
   box-shadow: 0 2px 6px #10082955;
@@ -341,7 +342,7 @@
 }
 .rankings details {
   padding: 9px 0;
-  border-bottom: 1px solid #ffffff18;
+  border-bottom: 1px solid var(--line);
 }
 .rankings summary {
   display: grid;
@@ -356,8 +357,8 @@
   grid-column: 1/-1;
   background: linear-gradient(
     to right,
-    #b89afa var(--share),
-    #ffffff12 var(--share)
+    var(--mint) var(--share),
+    var(--line) var(--share)
   );
 }
 .rankings summary b {
@@ -366,7 +367,7 @@
 }
 .rankings summary span {
   font-size: 13px;
-  color: #e6e3ee;
+  color: var(--text);
 }
 .rankings details p {
   margin: 8px 0 0;
@@ -417,7 +418,7 @@
   }
 }
 .plan-dialog .due-position {display:block;width:100%;margin:8px 0;text-align:left}
-.plan-dialog .due-position:is(:hover,:focus-visible){color:#96eac2;background:#364558}
+.plan-dialog .due-position:is(:hover,:focus-visible){color:var(--mint);background:var(--panel-2)}
 
 /* Keep analysis controls alongside the board in a short window. */
 .study .presets select {min-width:0;max-width:43%}

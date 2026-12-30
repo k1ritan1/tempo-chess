@@ -88,9 +88,6 @@ body:has(.tempo-rail) .site-head .brand{display:none}
 .tx-page .tx-home .tx-mode,.tx-page .tx-grid button,.bf-page .bf-levels button{border-radius:8px}
 :where(#wood,#spot,#ending-start){scroll-margin:25dvh}
 :is(#wood,#spot,#ending-start):target{outline:2px solid var(--mint)}
-@media(min-width:1200px){
- .trainer-page .tr .tr-board .board-wrap{max-width:calc(100vw - var(--rail) - 590px)}
-}
 @media(max-width:1199px){
  body.trainer-page:has(.tempo-rail){padding-left:0}
  .trainer-page .tempo-rail{display:none}
@@ -212,14 +209,23 @@ body .course-links{display:flex;justify-content:space-between;gap:2px}
 .tutorial section button{background:var(--panel-3);padding:12px 16px;border-radius:7px}
 .orbit-trigger{touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .orbit:not([hidden]){
- position:fixed;z-index:150;display:grid;place-items:center;width:min(310px,88vw,82dvh);aspect-ratio:1;
- border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
- background:radial-gradient(circle in oklch,var(--panel) 20%,var(--line) 20.6%,var(--panel-2) 21%);
- border:1px solid var(--line);box-shadow:0 18px 64px rgb(0 0 0 / .54);color:var(--text)
+ display:block;position:fixed;inset:0;z-index:150;margin:0;padding:0;border:0;
+ width:100%;height:100%;max-width:none;max-height:none;overflow:hidden;
+ color:var(--text);background:rgb(5 9 15 / .74);pointer-events:none
 }
-.orbit strong{font:34px Georgia}
-.orbit span{position:absolute;transform:translate(-50%,-50%);text-align:center;font:550 14px/1.2 system-ui;padding:10px 6px;background:var(--panel-2);border-radius:7px}
-.orbit span.aim{color:var(--bg);background:var(--mint)}
+.orbit[open]{pointer-events:auto}
+.orbit::backdrop{background:transparent}
+.orbit::before,.orbit button,.orbit span{
+ position:absolute;left:var(--cx);top:var(--cy);transform:translate(-50%,-50%);
+ display:grid;place-items:center;background:var(--panel);border:1px solid var(--muted);
+ color:var(--text);border-radius:24px
+}
+.orbit::before{content:'';width:calc(2 * var(--rx));height:calc(2 * var(--ry));border-radius:50%;background:var(--bg)}
+.orbit button{width:48px;height:48px;font:26px system-ui;cursor:pointer}
+.orbit span{width:98px;height:46px;font:600 14px system-ui}
+.orbit span.aim,.orbit[open] a:is(:hover,:focus-visible) span,.orbit button:hover{
+ color:var(--bg);background:var(--mint);border-color:var(--mint);outline:2px solid var(--mint);outline-offset:3px
+}
 /* The board stays fully reachable above the compact dock. */
 @media(min-width:680px){
  body dialog.tool-page.study[open]{
@@ -251,3 +257,235 @@ body #openings.tool-page>.row:first-child{display:none}
 #desk output{display:block;margin-top:12px;color:var(--muted);overflow-wrap:anywhere}
 .tool-page .help h4{font:600 21px var(--book);color:var(--text);margin:24px 0 6px}
 .tool-page .help p{font-size:16px;line-height:1.55;margin:0;color:var(--muted)}
+
+.move-comparison{margin:0 0 14px;line-height:1.6;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.move-comparison summary{cursor:pointer;color:var(--mint);padding:5px 0}
+.move-comparison small{color:var(--muted)}
+
+#desk button.path-link{width:100%;text-align:left;border-radius:0;background:transparent;cursor:pointer}
+#desk button.path-link:hover,#desk button.path-link[aria-expanded=true]{background:var(--panel-2)}
+#desk button.path-link:after{content:'+'}
+#desk button.path-link[aria-expanded=true]:after{content:'−'}
+.home-tools{margin:24px 0;scroll-margin:16px}
+.home-tools .close-stats{padding:10px 14px;background:var(--panel-2);color:var(--text)}
+#desk .home-tools .study[open]{position:static;transform:none;margin:0;width:100%;max-width:none;max-height:none;overflow:visible;padding:14px}
+#desk .home-tools .presets{flex-wrap:wrap}
+@media(min-width:850px){
+ #desk .home-tools .study[open]{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px 24px;align-content:start;grid-auto-rows:max-content}
+ .home-tools #sandbox{grid-area:1/1/11/2}
+ .home-tools .study>:not(#sandbox){grid-column:2;min-width:0}
+}
+.coverage{display:none;grid-column:1/-1;margin-bottom:14px}
+.coverage progress{width:100%;height:8px;display:block;margin-top:6px}
+@font-face{font-family:PlexMono;font-weight:400;font-display:swap;src:url('../vendor/plex/files/ibm-plex-mono-latin-400-normal.woff2') format('woff2');
+}
+@font-face{font-family:PlexMono;font-weight:400;font-display:swap;src:url('../vendor/plex/files/ibm-plex-mono-cyrillic-400-normal.woff2') format('woff2');
+unicode-range:U+0400-052F;
+}
+@font-face{font-family:PlexMono;font-weight:600;font-display:swap;src:url('../vendor/plex/files/ibm-plex-mono-latin-600-normal.woff2') format('woff2');
+}
+@font-face{font-family:PlexMono;font-weight:600;font-display:swap;src:url('../vendor/plex/files/ibm-plex-mono-cyrillic-600-normal.woff2') format('woff2');
+unicode-range:U+0400-052F;
+}
+
+html[data-ui=theory],html[data-ui=theory] body{
+ --bg:#221d1b;--panel:#2d2623;--panel-2:#3c312b;--panel-3:#594337;
+ --mint:#edbd80;--muted:#cdbdab;--text:#fff3da;--line:#604e42;
+ --book:'Iowan Old Style','Palatino Linotype',Georgia,serif;--signal:#a2d6bf
+}
+html[data-ui=distribution],html[data-ui=distribution] body{
+ --bg:#0c141c;--panel:#131f2c;--panel-2:#1b2e41;--panel-3:#28455d;
+ --mint:#88c9ff;--muted:#a1bbd2;--text:#ebf4ff;--line:#31475d;
+ --book:system-ui,sans-serif;--signal:#f1b678
+}
+html:is([data-ui=theory],[data-ui=distribution]) {
+ &,body{--accent:var(--mint);--accent-grad:var(--panel-3);--lilac:var(--signal);background:var(--bg);color:var(--text);accent-color:var(--mint)}
+ body .tempo-rail,.plan-dialog,.sheet,.popover,.guide-tip,.tx-bubble,.modal{background:var(--panel);border-color:var(--line)}
+ .tempo-rail a[aria-current],#desk .primary-link,button.primary,.swatch.on{color:var(--bg);background:var(--mint);box-shadow:none}
+ :focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+ ::selection{background:var(--signal);color:var(--bg)}
+}
+html[data-ui=theory]{
+ #desk h1,.catalog h1{font-style:italic;font-weight:500}
+ #desk :is(h2,h3),.ccard h3{font-weight:500;color:var(--mint)}
+ .practice-grid,.directory{border-block:3px double var(--line);padding-block:20px}
+ .preview-board{outline:1px solid var(--mint);outline-offset:4px}
+ #desk .path-link,.tempo-rail a{font:18px/1.3 var(--book)}
+}
+html[data-ui=distribution]{
+ #desk h1{font-weight:550;letter-spacing:-.035em}
+ #desk h3,.coverage,.personal :is(b,small),.goal,.move-comparison,.tx-tag{font:500 14px/1.5 PlexMono,monospace;color:var(--mint)}
+ #desk h3{letter-spacing:.06em;text-transform:uppercase}
+ .coverage{display:block}
+ .coverage progress{accent-color:var(--signal)}
+ .practice-grid,.personal{background-image:radial-gradient(var(--line) .7px,transparent .8px);background-size:14px 14px}
+ .preview-board{border-radius:2px}
+}
+.book-moves,.frequency-chart{display:none}
+html[data-ui=theory] .book-moves{display:block;font:italic 18px/1.55 var(--book);color:var(--mint);grid-column:2;overflow-wrap:anywhere}
+html[data-ui=distribution] .frequency-chart{display:block;max-width:640px;color:var(--muted);font:14px/1.6 PlexMono,monospace}
+
+/* Theory uses one serif family for prose, controls and notation. */
+html[data-ui=theory]{
+ --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.68' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23fff' opacity='.13' filter='url(%23g)' d='M0 0h170v170H0z'/%3E%3C/svg%3E");
+ body:has(.tempo-rail),body .tempo-rail,.plan-dialog,.popover,.sheet,.ccard{
+  background-image:var(--grain),repeating-linear-gradient(0deg,transparent 0 3px,#eeb87406 3px 4px)
+ }
+ body,body :where(*):not(svg *,cg-container *,code,pre){font-family:var(--book)!important}
+ #desk h1,.catalog h1,.tx-home h1,.bf-setup h1{font-style:italic;letter-spacing:-.02em}
+ .practice-grid,.directory{border-color:#987555}
+ .book-moves{padding-block:7px;border-block:1px solid var(--line)}
+ @media(max-width:679px){.tempo-rail a{font-size:13px}}
+}
+html[data-ui=distribution]{
+ .book-moves{display:block;grid-column:2;color:var(--signal);font:600 14px/1.65 PlexMono,monospace;overflow-wrap:anywhere}
+ .coverage progress,.goal progress{appearance:none;border:0;background:var(--panel-3)}
+ progress::-webkit-progress-bar{background:var(--panel-3)}
+ progress::-webkit-progress-value{background:var(--signal)}
+ @media(min-width:1080px){
+  .course-charts:has(.replies){display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:36px}
+ }
+ .frequency-chart{margin-top:24px;border-top:1px solid var(--line)}
+ .chart-mode{display:flex;gap:4px;margin:10px 0}
+ .chart-mode button{font:500 13px/1.4 system-ui;color:var(--text);background:var(--panel-2);border:1px solid var(--line);border-radius:4px;padding:9px 12px;cursor:pointer}
+ .chart-mode [aria-pressed=true]{color:var(--bg);background:var(--mint)}
+ .chart-rows>div{display:grid;grid-template-columns:8ch 1fr 9ch;align-items:center;gap:8px;color:var(--text);min-height:30px}
+ .chart-rows span:last-child{text-align:right}
+ .chart-rows i,.chart-rows b{display:block;height:9px;background:var(--panel-2)}
+ .chart-rows b{background:var(--mint)}
+ .chart-rows i{position:relative}
+ .chart-rows i::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--bg) calc(10% - 1px) 10%)}
+ .replies .chart-rows b{background:var(--signal)}
+ .chart-rows .shown-ply{color:var(--signal)}
+ .shown-ply b{background:var(--signal)}
+ .frequency-chart small{display:block;margin-top:10px;font-size:12px}
+ .result-split{display:flex;height:14px;gap:2px;margin:12px 0}
+ .result-split i{background:var(--mint)}
+ .result-split i:nth-child(2){background:var(--muted)}
+ .result-split i:nth-child(3){background:var(--signal)}
+ #ratings-list,#report,.personal .week{font:14px/1.6 PlexMono,monospace}
+}
+.result-split{display:none}
+
+/* Controls in the course picker, trainer and standalone tools. */
+body :is(.tool-page,.sheet,.plan-dialog,.game-report,#openings) :is(select,input:not([type=checkbox],[type=range],[type=radio],[type=file])){
+ background-color:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:10px 12px;min-height:42px
+}
+body :is(.tool-page,.sheet,.plan-dialog,.game-report,#openings) input::placeholder{color:var(--muted);opacity:1}
+#openings #filter{margin:0 0 12px}
+#openings #side{margin-bottom:14px;gap:6px}
+#openings #side button{font-weight:550;border-radius:6px}
+#openings #choices button{margin:0;padding:13px 12px;border-radius:0;border-bottom:1px solid var(--line)}
+#openings #choices button[aria-pressed=true]{background:var(--panel-2);color:var(--mint);font-weight:650}
+#choices button[aria-pressed=true] small{color:inherit}
+#choices button:hover:not([aria-pressed=true]){background:var(--panel)}
+#openings #side button[aria-pressed=true],body .sheet .swatch.on,body .plan-dialog button[aria-pressed=true]{
+ background:var(--mint);color:var(--bg);border-color:var(--mint);box-shadow:none
+}
+body :is(.plan-dialog,.sheet,.tool-page) :is(button,select,input){font-family:inherit}
+body :is(.plan-dialog,.sheet,.tool-page) button:focus-visible,#openings :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+body .plan-dialog p,body .tool-page small{color:var(--muted)}
+body .tool-page button[aria-pressed=true] small{color:inherit}
+body :is(.big-btn,.bbtn,.btn).primary{box-shadow:none}
+body.trainer-page .bubble .move-ref{color:var(--mint)}
+
+#desk .game-report{margin-top:32px;padding-top:22px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#desk .game-report h2,#desk .game-report h3{margin:0}
+.game-report :is(.report-head,.score-label,.opening-frequency,form){display:flex;align-items:center;justify-content:space-between;gap:10px}
+.report-head{flex-wrap:wrap}
+.report-head select{max-width:100%}
+.game-report summary{color:var(--mint);cursor:pointer;padding-block:12px;width:fit-content}
+.game-report button{color:var(--text);background:var(--panel-2);border:1px solid var(--line);padding:9px 12px;min-height:42px;border-radius:7px;font-weight:550;cursor:pointer}
+.game-report button:hover{background:var(--panel-3)}
+.game-report button:disabled{opacity:.6;cursor:wait}
+.profile-fields,.report-grid{display:grid;gap:24px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.game-report form{align-items:end}
+.game-report label{display:grid;gap:6px;min-width:0;flex:1}
+.game-report input{width:100%}
+.game-report [role=status]:empty{display:none}
+.report-grid{grid-template-columns:1fr 1.25fr 1fr;margin-block:18px 24px}
+.report-grid section{min-width:0}
+#desk .report-grid h3{margin-bottom:14px}
+#desk .report-grid p,.report-grid small{font-size:14px;color:var(--muted);line-height:1.45}
+.score-label strong,.opening-frequency strong{color:var(--mint);white-space:nowrap}
+.score-label{margin-top:15px}
+.score-track{display:flex;background:var(--panel-2);height:9px;margin:6px 0}
+.score-track i{background:var(--mint)}
+.score-track i:nth-child(2){background:var(--panel-3)}
+.score-track i:last-child{background:var(--signal,#e1aa81)}
+.opening-frequency{font-size:14px;padding:9px 0;overflow-wrap:anywhere;background:linear-gradient(to right,var(--mint) var(--share),var(--line) var(--share)) bottom/100% 2px no-repeat}
+.game-report button.error-move{display:block;text-align:left;font-size:14px;width:100%;margin-bottom:5px}
+html[data-ui=distribution] .report-grid strong{font:600 14px PlexMono,monospace}
+@media(max-width:1050px){
+ .report-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .report-grid section:last-child{grid-column:1/-1}
+ .profile-fields{grid-template-columns:1fr;gap:12px}
+}
+@media(max-width:679px){
+ .report-grid{grid-template-columns:1fr}
+ .game-report form button{padding-inline:8px;font-size:14px}
+}
+.game-report .error-move small{display:block;margin-top:3px}
+.game-report .report-head select{width:auto}
+.game-report .report-grid p:empty{display:none}
+.game-report .check-moves{margin-top:10px}
+
+/* The same selection and contrast rules apply to every training mode. */
+body :is(.sheet,.bf-setup) :is(.tile,.bf-level),body .tx-home :is(.tx-personal,.tx-report,.tx-pat){
+ background:var(--panel);border:1px solid var(--line);color:var(--text);box-shadow:none
+}
+body :is(.sheet,.bf-setup) :is(.tile,.bf-level):is(.on,[aria-pressed=true]){
+ color:var(--mint);background:var(--panel-2);border-color:var(--mint);box-shadow:inset 0 0 0 1px var(--mint)
+}
+body .sheet .tile .ill{background:var(--panel-3)}
+body .sheet .tile .ill .ln{background:var(--text);color:var(--bg)}
+body .sheet .tile .ill .ln i{background:var(--panel-3)}
+body .sheet .swatch{padding:7px;border-radius:7px}
+body .tx-home .tx-report p,body .bf-level small{color:var(--muted)}
+body .tx-home .tx-mode.primary,body .bf #start{background:var(--mint);color:var(--bg);box-shadow:none}
+body .tx-home .tx-mode.primary :is(b,small,.tx){color:var(--bg)}
+body .bf-said{background:var(--panel);border:1px solid var(--line);color:var(--text)}
+body .bf-said :is(.bf-you-label,.bf-bot-label){color:var(--mint)}
+body .bf-said :is(.bf-you,.bf-msg){color:var(--text)}
+body .tool-page input[type=file]::file-selector-button{
+ background:var(--panel-2);color:var(--text);border:1px solid var(--line);padding:7px;border-radius:5px;margin-right:10px
+}
+
+/* Opening drill and game replay on the home page. */
+.game-report .opening-list,.record-list,.lab-errors>div{max-height:340px;overflow:auto;scrollbar-width:thin}
+.game-report button.opening-frequency{
+ width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;text-align:left;
+ padding:12px 6px;border:0;border-radius:0;
+ background:linear-gradient(to right,var(--mint) var(--share),var(--line) var(--share)) bottom/100% 2px no-repeat
+}
+.game-report .opening-frequency small{grid-column:1/-1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:12px}
+.game-report .opening-frequency:is(:hover,[aria-expanded=true]){background-color:var(--panel-2)}
+.opening-detail{border-top:1px solid var(--line);padding-top:18px;scroll-margin:12px}
+.opening-lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px 28px;align-items:start}
+.lab-board{position:relative;width:min(100%,60dvh);aspect-ratio:1;justify-self:center}
+.lab-panel{min-width:0;overflow-wrap:anywhere}
+.lab-actions,.replay-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
+.replay-controls{justify-content:space-between}
+.game-notation{display:flex;position:relative;flex-wrap:wrap;max-height:26dvh;overflow:auto;gap:3px}
+.game-report .game-notation button{border:0;min-height:36px;padding:5px 8px;background:var(--panel);font-variant-numeric:tabular-nums}
+.game-report .game-notation .missed{box-shadow:inset 0 -3px var(--signal,#eb9957)}
+.game-report :is(.lab-actions [aria-pressed=true],.game-notation [aria-current=true],.train-errors){background:var(--mint);color:var(--bg)}
+.game-report .game-notation button:hover{background:var(--panel-3);color:var(--text)}
+.game-report .record-list button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;overflow-wrap:anywhere}
+.game-report .record-list :is([aria-pressed=true],button:hover){background:var(--panel-2);color:var(--mint)}
+.game-report .lab-errors{margin-top:22px;border-top:1px solid var(--line);padding:18px 0}
+.game-report .lab-errors>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.game-report .train-errors{grid-column:1/-1}
+.game-report .lab-errors .error-move{margin:0}
+.game-report .lab-errors small{color:var(--muted);line-height:1.55}
+.lab-errors button{overflow-wrap:anywhere}
+@media(max-width:760px){
+ .opening-lab{grid-template-columns:1fr}
+ .game-report .lab-errors>div{grid-template-columns:1fr}
+ .game-report .train-one{margin-bottom:10px}
+ .game-report .lab-actions button{font-size:14px;padding-inline:8px}
+}
+.game-report .report-source{min-width:0}
+.game-report .report-upload{display:block;color:var(--mint);cursor:pointer;font-size:14px;padding-block:10px;text-decoration:underline;text-underline-offset:3px}
+.game-report .report-upload:focus-within{outline:2px solid var(--mint)}
+.game-report .report-upload input{position:absolute;width:1px!important;height:1px;clip-path:inset(50%);padding:0!important}

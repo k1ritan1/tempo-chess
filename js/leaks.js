@@ -6,7 +6,7 @@ import {profile} from './profile.js';
 
 // Track public game identities per side. No PGN, access tokens or passwords are stored.
 const linkKey = site=>'public-games:'+site;
-const linked = site=>JSON.parse(profile.getItem(linkKey(site)) || 'null');
+export const linked = site=>JSON.parse(profile.getItem(linkKey(site)) || 'null');
 async function markFresh(site,user,color,games,signal){
   const previous=linked(site);
   const link=previous?.user.toLowerCase()===user.toLowerCase()?previous:{user};
@@ -18,15 +18,31 @@ async function markFresh(site,user,color,games,signal){
     seen.add(id);
   }
   signal.throwIfAborted();
-  link[color]={ids:[...seen].slice(-500),time:Date.now()};
+  link[color]={sampleTime:Date.now(),sample:sample(games,link[color]?.sample),ids:[...seen].slice(-500),time:Date.now()};
   profile.setItem(linkKey(site),JSON.stringify(link));
 }
 
 // A provider's cooldown must not block local PGN imports or the other provider.
 const pauseKey=site=>'tempo.games.retry.'+site;
-async function request(site,url,signal){
+export function playerName(input){
+  return input.trim().replace(/^https?:\/\/(?:www\.)?(?:lichess\.org\/@\/|chess\.com\/member\/)/i,'').split(/[/?#]/)[0].replace(/^@/,'');
+}
+
+async function request(site,url,signal,params){
   if(Number(sessionStorage.getItem(pauseKey(site)))>Date.now())throw Error('cooldown');
-  const response=await fetch(url,{signal});
+  const query=new URLSearchParams({site,...params});
+  let response;
+  if(location.hostname==='k1ritan1.github.io'){
+    const config=await (await fetch(new URL('../public-config.json',import.meta.url),{signal})).json();
+    if(new URL(config.url).origin!=='https://lmocxlwzisnvnwjsgqfv.supabase.co')throw Error('config');
+    response=await fetch(new URL('/functions/v1/public-games',config.url),{
+      method:'POST',headers:{apikey:config.publishable},body:query,signal,credentials:'omit'
+    });
+  }else response=await fetch('/api/public-games?'+query,{signal,cache:'no-store'});
+  // A static host has no companion endpoint. Allow direct public requests there.
+  if(!response.headers.has('X-Tempo-API')&&(response.status===404||response.headers.get('content-type')?.includes('text/html'))){
+    response=await fetch(url,{signal,credentials:'omit'});
+  }
   if(response.status===429){
     const header=response.headers.get('Retry-After');
     const until=Number(header)>0?Date.now()+Number(header)*1000:Date.parse(header);
@@ -36,7 +52,7 @@ async function request(site,url,signal){
   if(!response.ok)throw Error('unavailable');
   return response;
 }
-function retryMessage(site){
+export function retryMessage(site){
   const seconds=Math.ceil((Number(sessionStorage.getItem(pauseKey(site)))-Date.now())/1000);
   return seconds>0?t('Лимит запросов. Повторите через ','Rate limited. Retry in ')+seconds+t(' с. ','s. '):'';
 }
@@ -45,7 +61,7 @@ async function ratings(site,user){
   const id=encodeURIComponent(user.toLowerCase());
   const lichess=site==='lichess';
   const url=lichess?'https://lichess.org/api/user/'+id:'https://api.chess.com/pub/player/'+id+'/stats';
-  const response=await request(site,url,AbortSignal.timeout(10000));
+  const response=await request(site,url,AbortSignal.timeout(23000),{user,kind:'ratings'});
   const data=await response.json();
   const scores={};
   for(const mode of ['rapid','blitz','bullet']){
@@ -57,7 +73,7 @@ async function ratings(site,user){
 
 async function fetchGames(site, user, color) {
   const name = encodeURIComponent(user.toLowerCase());
-  const get=url=>request(site,url,AbortSignal.timeout(15000));
+  const get=(url,kind='games',month='')=>request(site,url,AbortSignal.timeout(23000),{kind,user,color,month});
   if (site === "lichess") {
     const response = await get(
       "https://lichess.org/api/games/user/" +
@@ -71,12 +87,12 @@ async function fetchGames(site, user, color) {
     return text;
   }
   const response = await get(
-    "https://api.chess.com/pub/player/" + name + "/games/archives",
+    "https://api.chess.com/pub/player/" + name + "/games/archives", "archives",
   );
   const url = (await response.json()).archives.at(-1);
   if (!url) return "";
   if(new URL(url).origin!=='https://api.chess.com')throw Error();
-  const archive = await (await get(url)).json();
+  const archive = await (await get(url,'games',new URL(url).pathname.split('/').slice(-2).join('/'))).json();
   return archive.games
     .filter(
       (g) =>
@@ -86,6 +102,41 @@ async function fetchGames(site, user, color) {
     .slice(-50).reverse()
     .map((g) => g.pgn)
     .join("\n\n");
+}
+
+// Public game metadata and moves only, without PGN comments or private headers.
+function sample(games,previous=[]){
+  const checks=new Map(previous.map(g=>[g.start.join(' '),g.checks]));
+  return games.map(({start,eco,outcome,notation,opponent,date})=>({
+    start,eco,outcome,notation,opponent,date,checks:checks.get(start.join(' '))
+  }));
+}
+export function saveChecks(site,account){
+  const current=linked(site);
+  if(!current||current.user!==account.user)return;
+  for(const color of ['white','black']){
+    if(account[color]?.sampleTime&&current[color]?.sampleTime===account[color].sampleTime)
+      current[color].sample=account[color].sample;
+  }
+  profile.setItem(linkKey(site),JSON.stringify(current));
+}
+
+export async function syncSample(site,user,archive){
+  const sides={};
+  for(const color of ['white','black']){
+    const text=archive??await fetchGames(site,user,color);
+    const {games}=parseGames(text,color,user);
+    const unique=[...new Map(games.map(g=>[g.gameId,g])).values()];
+    sides[color]=unique;
+  }
+  if(!sides.white.length&&!sides.black.length)throw Error('empty');
+  const previous=linked(site);
+  const link=previous?.user.toLowerCase()===user.toLowerCase()?previous:{user};
+  for(const color of ['white','black']){
+    if(archive&&!sides[color].length)continue;
+    link[color]={...link[color],sample:sample(sides[color],link[color]?.sample),sampleTime:Date.now()};
+  }
+  profile.setItem(linkKey(site),JSON.stringify(link));
 }
 
 export function leaks(course, deck, practice) {
@@ -98,7 +149,7 @@ export function leaks(course, deck, practice) {
   <input id="local-file" type="file" accept=".pgn,.txt">
   <input type="text" aria-label="${t('Имя игрока','Player name')}">
   <section id="public-link" hidden>
-    <label><input type="checkbox"> ${t('Запомнить профиль на этом устройстве','Remember profile on this device')}</label>
+    <label><input type="checkbox"> ${t('Запомнить профиль, соперников и ходы на этом устройстве','Remember profile, opponents and moves on this device')}</label>
     <p>${t('Только публичные партии. Обновление вручную.','Public games only. Refresh manually.')}</p>
     <button id="ratings">${t('Обновить рейтинги','Refresh ratings')}</button>
     <p id="ratings-list" role="status"></p>
@@ -147,7 +198,7 @@ export function leaks(course, deck, practice) {
       t('Обновить партии','Sync games'):t('Анализировать партии','Analyze games');
   };
   find('#ratings').onclick=async()=>{
-    const user=name.value.trim();
+    const user=playerName(name.value);
     const output=find('#ratings-list');
     if(!user){name.focus();return}
     lock(true);
@@ -195,7 +246,7 @@ export function leaks(course, deck, practice) {
     remember.checked=!!saved;
 
     file.hidden = site.value !== "file";
-    name.placeholder=file.hidden?t('Имя игрока','Player name'):t('Ваш ник в PGN (необязательно)','Your PGN name (optional)');
+    name.placeholder=file.hidden?t('Ник или ссылка на профиль','Username or profile URL'):t('Ваш ник в PGN (необязательно)','Your PGN name (optional)');
     refresh();
   };
   site.value=['lichess','chess'].find(id=>linked(id))||'file';
@@ -203,7 +254,7 @@ export function leaks(course, deck, practice) {
   find("#run").onclick = async () => {
     const report = find("#report");
     const results = find("#results");
-    const user = name.value.trim();
+    const user = file.hidden?playerName(name.value):name.value.trim();
     if (file.hidden ? !user : !file.files.length) {
       archive.value='';
       report.textContent = t("Выберите файл или укажите имя игрока.","Choose a file or enter a username.");
@@ -264,6 +315,22 @@ export function leaks(course, deck, practice) {
         ' · '+t('Разных отклонений','Distinct deviations')+' '+hits.size:t('Нет подходящих партий.','No matching games.');
       if(syncing)report.textContent+=' · '+t('Новых','New')+' '+games.filter(g=>g.fresh).length;
       if(skipped)report.textContent+=' · '+t('Пропущено','Skipped')+' '+skipped;
+      const outcomes=['win','draw','loss'];
+      if(outcomes.some(key=>total(key))){
+        const bar=document.createElement('div');
+        bar.className='result-split';
+        bar.setAttribute('role','img');
+        bar.ariaLabel=report.textContent;
+        const labels=[t('Победы','Wins'),t('Ничьи','Draws'),t('Поражения','Losses')];
+        outcomes.forEach((key,i)=>{
+          const segment=document.createElement('i');
+          segment.style.flex=String(total(key));
+          segment.title=labels[i]+' · '+total(key);
+          segment.hidden=!total(key);
+          bar.append(segment);
+        });
+        results.append(bar);
+      }
       if(hits.size){
         const note=document.createElement('p');
         note.textContent=t('Слева ваш ход, справа ход курса. Отклонение может быть хорошим ходом.','Your move is on the left, the course move on the right. A deviation can still be good.');

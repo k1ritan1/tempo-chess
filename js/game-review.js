@@ -17,23 +17,32 @@ export function parseGames(text,color,user=''){
     const result=h.Result;
     const outcome=result==='1/2-1/2'?'draw':['1-0','0-1'].includes(result)?
       ((result==='1-0')===(color==='white')?'win':'loss'):'unknown';
-    const source=h.Link || (/^https:\/\/lichess\.org\/[a-zA-Z0-9]{8}/.test(h.Site)?h.Site:null);
+    const source=h.Link || (/^https:\/\/lichess\.org\/(?:game\/)?[a-zA-Z0-9]{8}/.test(h.Site)?h.Site:null);
     const gameId=source || [h.Date,h.UTCTime,h.White,h.Black,game.history().join(' ')].join('|');
-    games.push({gameId,moves,outcome,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
+    const notation=game.history();
+    games.push({gameId,moves,outcome,notation,start:notation.slice(0,20),eco:h.ECO,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
     if(games.length===50)break;
   }
   return {games,skipped};
 }
 
+function variation(fen,{score,pv,move}){
+  const board=new Chess(fen);
+  const moves=pv[0]===move?pv:[move];
+  const line=moves.map(u=>board.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]}).san);
+  const value=score.mate?'#'+score.value:(score.value>0?'+':'')+(score.value/100).toFixed(2);
+  return line.join(' ')+'  ('+value+')';
+}
+
 // Both searches start from the same side, so their scores have the same sign.
-async function evaluateMoves(moves,signal,progress){
+export async function evaluateMoves(moves,signal,progress){
   const worker=new Worker(new URL('../vendor/stockfish-17.1-lite-single.js',import.meta.url));
   function run(commands,until){
     return new Promise((resolve,reject)=>{
       signal.throwIfAborted();
       const abort=()=>finish(new Error('cancelled'));
       const timer=setTimeout(()=>finish(new Error('timeout')),15000);
-      let score;
+      let score,pv=[];
       function finish(error,value){
         clearTimeout(timer);
         signal.removeEventListener('abort',abort);
@@ -43,8 +52,11 @@ async function evaluateMoves(moves,signal,progress){
       worker.onerror=()=>finish(new Error('engine'));
       worker.onmessage=({data})=>{
         const match=data.match(/score (cp|mate) (-?\d+)/);
-        if(match)score={value:+match[2],mate:match[1]==='mate'};
-        if(data.startsWith(until))finish(null,{score,move:data.split(' ')[1]});
+        if(match){
+          score={value:+match[2],mate:match[1]==='mate'};
+          pv=data.split(' pv ')[1]?.trim().split(/\s+/).slice(0,4)||[];
+        }
+        if(data.startsWith(until))finish(null,{score,pv,move:data.split(' ')[1]});
       };
       for(const cmd of commands)worker.postMessage(cmd);
     });
@@ -64,7 +76,7 @@ async function evaluateMoves(moves,signal,progress){
       const loss=numeric(best.score)-numeric(played.score);
       if(loss<70)continue;
       const suggested=new Chess(m.before).move({from:best.move.slice(0,2),to:best.move.slice(2,4),promotion:best.move[4]});
-      findings.push({m,suggested:suggested.san,loss,mate:best.score.mate||played.score.mate});
+      findings.push({m,lines:[variation(m.before,played),variation(m.before,best)],suggested:suggested.san,loss,mate:best.score.mate||played.score.mate});
     }
     return findings.sort((a,b)=>b.loss-a.loss);
   }finally{worker.terminate()}
@@ -88,11 +100,25 @@ export function gameList(parent,games,color,signal){
         const findings=await evaluateMoves(game.moves.slice(0,24),signal,(n,total)=>panel.textContent=t('Анализ','Analyzing')+' · '+n+'/'+total);
         panel.replaceChildren();
         if(!findings.length)panel.textContent=t('Потерь от 0,7 пешки на проверенных ходах не найдено.','No losses of 0.7 pawns or more found in the moves checked.');
-        for(const {m,suggested,loss,mate} of findings){
+        for(const {m,suggested,loss,mate,lines} of findings){
           const link=document.createElement('button');
           link.textContent=m.before.split(' ')[5]+(m.color==='w'?'. ':'… ')+m.san+' → '+suggested+' · '+(mate?t('Мат в расчёте','Mate line'):'−'+(loss/100).toFixed(2));
           link.onclick=()=>study(m.before,color);
-          panel.append(link);
+          const comparison=document.createElement('details');
+          comparison.className='move-comparison';
+          const summary=document.createElement('summary');
+          summary.textContent=t('Сравнить варианты','Compare lines');
+          comparison.append(summary);
+          const labels=[t('В партии','Played'),'Stockfish'];
+          lines.forEach((line,i)=>{
+            const row=document.createElement('div');
+            row.textContent=labels[i]+' · '+line;
+            comparison.append(row);
+          });
+          const caption=document.createElement('small');
+          caption.textContent=t('Оценка за сторону, которая ходит. Глубина 10.','Scores favour the side to move when positive. Depth 10.');
+          comparison.append(caption);
+          panel.append(link,comparison);
         }
         if(findings.length){
           const save=document.createElement('button');

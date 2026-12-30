@@ -8,24 +8,32 @@ import {memory} from './memory.js';
 // WDL snapshots from https://tablebase.lichess.ovh/standard?fen=...
 // Moves are scored from the successor's perspective: loss for a win, draw for a draw.
 export const endings = [
-  ["8/5k2/8/3PK3/8/8/8/8 w - - 0 1", "win", ["d5d6", "e5d6"]],
-  ["8/k1P5/2K5/8/8/8/8/8 w - - 0 1", "win", ["c7c8r", "c6d7", "c6d6"]],
-  ["8/8/8/8/2k5/8/p1K5/8 w - - 0 1", "draw", ["c2b2"]],
-  ["8/8/8/8/8/2K5/1R6/k7 w - - 0 1", "win", ["b2c2", "b2b3", "b2d2", "b2e2", "b2f2", "b2g2", "b2h2", "b2b4", "b2b5", "b2b6", "b2b7", "b2b8"]],
-  ["8/8/8/8/8/2K5/2Q5/k7 w - - 0 1", "win", ["c2b2", "c2c1", "c2d2", "c2e2", "c2f2", "c2g2", "c2h2", "c2d1", "c2d3", "c2a4", "c2e4", "c2f5", "c2g6", "c2h7"]],
-  ["8/4k3/8/4KP2/8/8/8/8 b - - 0 1", "draw", ["e7f7"]],
-  ["8/8/4k3/8/3PK3/8/8/8 b - - 0 1", "draw", ["e6d6"]],
-  ["8/8/8/2k5/8/1PK5/8/8 b - - 0 1", "draw", ["c5b5"]],
-  ["8/8/8/8/8/3K4/4P3/4k3 w - - 0 1", "win", ["e2e4", "e2e3", "d3e3"]],
-  ["8/8/8/8/8/3K4/3P4/4k3 w - - 0 1", "win", ["d3e3", "d3c2", "d3c3"]],
-  ["8/3k4/8/2KP4/8/8/8/8 b - - 0 1", "draw", ["d7c7"]],
-].map(([fen,goal,answers])=>({
+  ["8/5k2/8/3PK3/8/8/8/8 w - - 0 1", "win", ["d5d6", "e5d6"],
+    t("На d6 пешка под защитой короля e5. После d6 важно провести короля на e6 и поддержать d7.", "The king on e5 protects d6. After d6, get the king to e6 to support d7.")],
+  ["8/k1P5/2K5/8/8/8/8/8 w - - 0 1", "win", ["c7c8r", "c6d7", "c6d6"],
+    t("Ферзь на c8 закроет b7 и оставит чёрных без ходов. Ладья на c8 оставляет выход на b7.", "A queen on c8 covers b7 and stalemates Black. A rook on c8 leaves b7 open.")],
+  ["8/8/8/8/2k5/8/p1K5/8 w - - 0 1", "draw", ["c2b2"],
+    t("С b2 король контролирует a1 и a2. Чёрный король на c4 не успевает защитить превращение.", "From b2 the king covers a1 and a2. The black king on c4 cannot protect the promotion in time.")],
+  ["8/8/8/8/8/2K5/1R6/k7 w - - 0 1", "win", ["b2c2", "b2b3", "b2d2", "b2e2", "b2f2", "b2g2", "b2h2", "b2b4", "b2b5", "b2b6", "b2b7", "b2b8"],
+    t("Король на c3 защищает b2, но ладья на b2 закрывает оба выхода. Оставьте чёрным ход на a2 или b1.", "The king on c3 guards b2, but the rook on b2 blocks both exits. Leave Black a2 or b1.")],
+  ["8/8/8/8/8/2K5/2Q5/k7 w - - 0 1", "win", ["c2b2", "c2c1", "c2d2", "c2e2", "c2f2", "c2g2", "c2h2", "c2d1", "c2d3", "c2a4", "c2e4", "c2f5", "c2g6", "c2h7"],
+    t("Ферзь на b2 даёт мат под защитой короля c3. На b3 тот же ферзь отнимает все выходы без шаха.", "The king on c3 protects the queen on b2 for mate. On b3 the queen covers every escape without giving check.")],
+  ["8/4k3/8/4KP2/8/8/8/8 b - - 0 1", "draw", ["e7f7"],
+    t("С f7 король блокирует путь к f8 и контролирует f6. На f6 можно отступить прямо на f8.", "From f7 the king guards f6 and blocks the route to f8. Meet f6 by retreating to f8.")],
+  ["8/8/4k3/8/3PK3/8/8/8 b - - 0 1", "draw", ["e6d6"],
+    t("На d6 король стоит перед пешкой и не пускает белого короля на c5 и e5.", "On d6 the king blocks the pawn and denies the white king c5 and e5.")],
+  ["8/8/8/2k5/8/1PK5/8/8 b - - 0 1", "draw", ["c5b5"],
+    t("С b5 король останавливает b4 и не даёт белому королю выйти на a4 или c4.", "From b5 the king stops b4 and keeps the white king off a4 and c4.")],
+  ["8/8/8/8/8/3K4/4P3/4k3 w - - 0 1", "win", ["e2e4", "e2e3", "d3e3"],
+    t("Король на d3 прикрывает e3 и e4. Пешка может пройти сразу на e4, пока чёрный король позади.", "The king on d3 covers e3 and e4. The pawn can go straight to e4 while the black king trails behind.")],
+  ["8/8/8/8/8/3K4/3P4/4k3 w - - 0 1", "win", ["d3e3", "d3c2", "d3c3"],
+    t("Король сам закрывает пешке d3. Освободите это поле и сохраните защиту d2, например с e3.", "The king blocks its own pawn on d3. Clear that square while guarding d2, for example from e3.")],
+  ["8/3k4/8/2KP4/8/8/8/8 b - - 0 1", "draw", ["d7c7"],
+    t("На c7 король занимает оппозицию против c5 и контролирует d6. На d6 отвечайте ходом на d7.", "On c7 the king takes the opposition against c5 and guards d6. Meet d6 with a move to d7.")],
+].map(([fen,goal,answers,note])=>({
   fen,answers,key:fen,goal,
   title:'Syzygy · '+(goal==='win'?t('Сохраните выигрыш','Keep the win'):t('Удержите ничью','Hold the draw')),
-  note:fen.includes('k1P5')?t('Ферзь оставит короля без ходов. Ладья избегает пата.','A queen stalemates the king. A rook avoids stalemate.'):
-    /[RQ]/.test(fen)?t('Проверьте пат и защиту фигуры перед шахом.','Check for stalemate and protect your piece before checking.'):
-    goal==='draw'?t('Перекройте путь пешке или отрежьте короля от поля превращения.','Block the pawn or keep its king away from the promotion square.'):
-    t('Сравните продвижение пешки с подходом короля к полю превращения.','Compare pushing the pawn with bringing the king closer to promotion.')
+  note
 }));
 
 export const courses=listCourses().filter(c=>c.section!=='personal');

@@ -230,3 +230,7 @@ dialog.sheet-back::backdrop,.bf-board::backdrop {background:rgb(0 0 0 / .76)}
 #game-drills[hidden] {display:none}
 .leaks #results .save-findings {color:var(--mint);border:1px solid var(--line)}
 .leaks #results a.pill-btn {display:inline-flex;margin-bottom:12px}
+@media(min-width:900px),(min-width:700px) and (max-height:680px){
+ .tx-page .tx-layout{--panel-min:300px;grid-template-columns:max-content minmax(var(--panel-min),400px);column-gap:24px;container-type:inline-size}
+ .tx-page .tx-layout .tx-board .board-wrap{width:min(100cqw - 390px,100dvh - 150px);max-width:none}
+}

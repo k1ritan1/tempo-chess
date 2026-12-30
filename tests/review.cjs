@@ -29,6 +29,11 @@ module.exports=async function review(browser,baseURL){
  assert.match(await p.locator('#report').textContent(),/0 \/ 0 \/ 1/);
  await p.locator('#results>button').filter({hasText:'Opponent'}).click();
  await p.waitForSelector('#results div button');
+ const comparison=p.locator('.move-comparison').first();
+ await comparison.locator('summary').click();
+ const lines=await comparison.locator('div').allTextContents();
+ assert.equal(lines.length,2);
+ assert.notEqual(...lines.map(line=>line.split(' · ')[1].split(' ')[0]));
  await p.click('.save-findings');
  const saved=await p.locator('#results a[href*="practice=games"]').getAttribute('href');
  await p.locator('#results div button').first().click();

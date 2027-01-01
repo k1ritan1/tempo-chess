@@ -9,9 +9,9 @@ require('./server.cjs')(async baseURL=>{
   const errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   if(width===1280)await p.addInitScript(()=>localStorage.setItem('tempo-language','en'));
-  for(const path of ['','?page=help','?page=play','?page=progress','?page=analysis','?page=settings','?page=me','library.html','tactics.html','blindfold.html','train.html?course=italian&line=1','tree.html?course=italian','?page=tour']){
+  for(const path of ['','?page=help','?page=play','?page=progress','?page=analysis','?page=settings','?page=me','library.html','tactics.html','blindfold.html','train.html?course=italian&line=1','visual.html?course=italian','?page=tour']){
    await p.goto('/'+path);
-   await p.waitForSelector('.tempo-rail',{state:'attached'});
+   await p.waitForSelector(path.startsWith('visual')?'#course-map':'.tempo-rail',{state:'attached'});
    if(path==='')await p.waitForSelector('.preview-board img');
    if(path.startsWith('train'))await p.waitForSelector('#board-wrap[aria-busy=false]');
    if(path==='library.html')await p.waitForSelector('.ccard');
@@ -51,13 +51,12 @@ require('./server.cjs')(async baseURL=>{
     assert.deepEqual(errors,[],href+errors);
    }catch(e){console.error(href,errors);throw e}
   }
-  await p.goto('/tree.html?course=italian');
-  await p.locator('.view-tabs button').nth(1).click();
-  await p.locator('.tree-tools button').last().click();
-  await p.waitForSelector('.overview');
-  assert.ok(await p.locator('.tree-scroll').evaluate(el=>el.scrollHeight<=el.clientHeight+1&&el.scrollWidth<=el.clientWidth+1));
-  await p.click('.overview');
-  await p.waitForSelector('.diagram button',{state:'attached'});
+  await p.goto('/visual.html?course=italian');
+  await p.waitForSelector('#course-map');
+  await p.waitForSelector('.vx-move.current');
+  await p.keyboard.press('Digit0');
+  await p.keyboard.press('KeyC');
+  await p.waitForSelector('.vx-move.suggested');
   await p.goto('/');
   const home=await p.locator('.rail-home').boundingBox();
   await p.mouse.move(home.x+12,home.y+10);

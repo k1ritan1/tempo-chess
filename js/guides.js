@@ -10,7 +10,7 @@ const tours={
   ['#time-sheet .tbar','Смотрите занятия по дням. Таймер останавливается на неактивной вкладке.','Read your activity by day. The timer pauses in a background tab.']
  ],
  export:[
-  ['#views','Проверьте ветки. Новые линии нужно сохранить в своём курсе до экспорта.','Check the branches. Save new lines to your own course before exporting.'],
+  ['#course-map','Проверьте ветки. Новые линии нужно сохранить в своём курсе до экспорта.','Check the branches. Save new lines to your own course before exporting.'],
   ['#export','Скачайте весь курс в формате PGN. Для проверки откройте файл в шахматном редакторе.','Download the complete course as PGN and open it in a chess editor.']
  ],
  lines:[
@@ -125,9 +125,9 @@ const tours={
   ['.account form,.account #sync,.tool-heading','Войдите и синхронизируйте прогресс. Проверьте время обновления перед сменой устройства.','Sign in and sync. Check your sync status before switching devices.']
  ],
  tree:[
-  ['#views','Выберите вид дерева. Для сравнения ответов откройте статистику.','Choose a tree view. Use statistics to compare replies.'],
-  ['#branches','Нажмите на ход, чтобы открыть ответ. На доске можно сыграть и свой ход.','Choose a continuation or try your own move on the board.'],
-  ['#prev','Вернитесь на ход назад, чтобы изучить другую ветку.','Go back one move to explore a different branch.'],
+  ['#course-map','Откройте вариант курса или выберите только ходы плана.','Open a course line or filter by plan.'],
+  ['#choices','Нажмите на ход, чтобы открыть ответ. На доске можно сыграть и свой ход.','Choose a continuation or try your own move on the board.'],
+  ['#back','Вернитесь на ход назад, чтобы изучить другую ветку.','Go back one move to explore a different branch.'],
   ['#export','Сохраните новую ветку, затем скачайте курс в PGN.','Save a new branch before downloading the course as PGN.']
  ],
  blind:[

@@ -1,6 +1,5 @@
 const colors=['#147553','#946300','#bf5126','#bc2844'];
 export const color=level=>colors[level]||'#496483';
-const glyphs=['M-8 0L-2 6L9 -7','M-7 0H7','M0 -9V2M0 7V8','M-6 -6L6 6M-6 6L6 -6'];
 export const percent=n=>n==null?'—':(n*100).toFixed(n<.1?1:0)+'%';
 function svg(box,tag,attrs){
  const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -75,7 +74,10 @@ export function arrows(host,rows,black,enter,go){
    svg(group,'line',{x1:a+(px-a)*.12,y1:b+(py-b)*.12,x2:px,y2:py,stroke,'stroke-width':3,'stroke-dasharray':'6 5','pointer-events':'none'});
    const label=svg(group,'g',{transform:'translate('+(px-w/2)+' '+py+')'});
    svg(label,'rect',{y:-21,width:w,height:42,rx:13,fill:stroke,stroke:'#fff','stroke-width':2});
-   if(level!=null)svg(label,'path',{d:glyphs[level],transform:'translate(19 0)',fill:'none',stroke:'white','stroke-width':4,'stroke-linecap':'round'});
+   if(row.badge){
+    svg(label,'image',{href:row.badge,x:4,y:-14,width:28,height:28});
+    svg(label,'title',{}).textContent=row.grade;
+   }
    svg(label,'text',{x:level==null?14:35,y:7,fill:'white','font-size':21,'font-weight':700,'font-family':'monospace'}).textContent=text;
    labels.push([group,label]);
   }

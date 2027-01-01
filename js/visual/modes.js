@@ -20,56 +20,45 @@ export function annotate(row,analysis,white,theory){
   const price={p:1,n:3,b:3,r:5,q:9,k:0};
   sacrifice=reply.to===move.to&&reply.captured&&price[reply.captured]-(price[move.captured]||0)-(price[next.captured]||0)>=2;
  }
- const [symbol,name]=[
-  sacrifice?['!!',t('Блестящий?','Brilliant?')]:line===best?(only?['!',t('Сильный','Great')]:['★',t('Лучший','Best')]):
-   loss!=null&&loss<=15?['✓',t('Отличный','Excellent')]:['+',t('Хороший','Good')],
-  ['?!',t('Неточность','Inaccuracy')],['?',t('Ошибка','Mistake')],['??',t('Зевок','Blunder')]
- ][level];
- row.grade=name+(theory?' · '+t('Теория','Book'):'');
- row.engineLabel=san+symbol+' '+row.value+' Δ'+(loss==null?'—':(loss/100).toFixed(2));
+ const key=['good','inaccuracy','mistake','blunder'][level];
+ row.kind=level?key:sacrifice?'brilliant':line===best?(only?'great_find':'best'):loss!=null&&loss<=15?'excellent':'good';
+ row.grade=classes[row.kind]+(theory?' · '+classes.book:'');
+ row.badge=badgeUrl(row.kind);
+ row.theory=theory;
+ row.engineLabel=san+' '+row.value+(loss?' (−'+(loss/100).toFixed(2)+')':'');
+}
+export const classes={
+ brilliant:t('Блестящий ход (эвристика)','Brilliant (heuristic)'),great_find:t('Сильный ход','Great'),
+ best:t('Лучший ход','Best'),excellent:t('Отличный ход','Excellent'),good:t('Хороший ход','Good'),
+ book:t('Теория','Book'),inaccuracy:t('Неточность','Inaccuracy'),mistake:t('Ошибка','Mistake'),blunder:t('Зевок','Blunder')
+};
+export const badgeUrl=key=>'vendor/classifications/'+key+'.png';
+export function heatColor(score,light){
+ const palette=score>0?light?['#a2d4ff','#67b7ff','#2996fc']:['#669ddf','#347fda','#145db3']:
+  light?['#ffd39b','#ffaf55','#ff8a22']:['#eb994e','#e87924','#be4d0b'];
+ return palette[Math.min(3,Math.abs(score))-1];
 }
 
-export function control(host,c,black,side,focus,threat){
+export function control(host,c,black,side,focus,numbers){
  const xy=s=>[s.charCodeAt(0)-97,8-Number(s[1])].map(x=>50+100*(black?7-x:x));
  function paint(tag,attrs){
   const item=document.createElementNS(host.namespaceURI,tag);
   for(const [key,value] of Object.entries(attrs))item.setAttribute(key,value);
   host.append(item);return item;
  }
- const pieces=c.board().flat().filter(Boolean);
+
  const available=new Map();
  if(focus)for(const m of c.moves({square:focus,verbose:true}))available.set(m.to,new Chess(m.after));
- const motifs=[];
+
  for(const file of 'abcdefgh')for(const rank of '12345678'){
-  const s=file+rank,[x,y]=xy(s),piece=c.get(s);
-  if(threat){
-   if(!piece)continue;
-   for(const color of ['w','b'])for(const from of c.attackers(s,color)){
-    if(focus&&from!==focus)continue;
-    const [x1,y1]=xy(from);
-    paint('line',{x1,y1,x2:x,y2:y,stroke:color===piece.color?'#099969':'#df4538','stroke-width':6,'stroke-dasharray':'10 8',opacity:.72});
-   }
-   continue;
-  }
+  const s=file+rank,[x,y]=xy(s);
   if(focus&&!available.has(s))continue;
   const position=available.get(s)||c;
   const w=position.attackers(s,'w').length,b=position.attackers(s,'b').length;
   const score=side==='w'?w:side==='b'?-b:w-b;
   if(!score&&!focus)continue;
-  paint('rect',{x:x-49,y:y-49,width:98,height:98,fill:score>0?'#0089ed':score<0?'#f6521c':'#999','fill-opacity':Math.min(.68,.22+.13*Math.abs(score))});
-  paint('text',{x:x-45,y:y+41,fill:'white',stroke:'#222','stroke-width':4,'paint-order':'stroke','font-size':25}).textContent=String(Math.abs(score));
+  if(score)paint('rect',{x:x-50,y:y-50,width:100,height:100,fill:heatColor(score,(file.charCodeAt(0)+Number(rank))%2===1)});
+  else if(focus)paint('circle',{cx:x,cy:y,r:9,fill:'#fff',stroke:'#344151','stroke-width':3});
+  if(numbers)paint('text',{x:x-31,y:y+32,fill:'white',stroke:'#222','stroke-width':4,'paint-order':'stroke','font-size':25}).textContent=String(Math.abs(score));
  }
- if(!threat)return '';
- for(const p of pieces){
-  if(focus&&focus!==p.square)continue;
-  const targets=pieces.filter(q=>q.color!==p.color&&q.type!=='p'&&c.attackers(q.square,p.color).includes(p.square));
-  if(targets.length>=2)motifs.push(t('Вилка? ','Fork? ')+p.square+' → '+targets.map(q=>q.square).join(', '));
-  if(p.type==='k')continue;
-  const king=pieces.find(q=>q.color===p.color&&q.type==='k');
-  const enemy=p.color==='w'?'b':'w';
-  const copy=new Chess(c.fen());
-  copy.remove(p.square);
-  if(copy.attackers(king.square,enemy).some(a=>!c.attackers(king.square,enemy).includes(a)))motifs.push(t('Связка ','Pin ')+p.square);
- }
- return motifs.join(' · ');
 }

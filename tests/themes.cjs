@@ -10,7 +10,7 @@ require('./server.cjs')(async baseURL=>{
   await p.goto('/?page=settings');
   const theme=p.locator('[name=interfaceTheme]');
   await theme.selectOption('distribution');
-  for(const url of ['/','/library.html','/train.html?course=italian','/tactics.html','/tree.html?course=italian','/blindfold.html','/?page=settings']){
+  for(const url of ['/','/library.html','/train.html?course=italian','/tactics.html','/visual.html?course=italian','/blindfold.html','/?page=settings']){
    await p.goto(url);
    await p.waitForSelector('html[data-ui=distribution]');
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),url);

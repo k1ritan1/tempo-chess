@@ -60,7 +60,7 @@ require('./server.cjs')(async(baseURL)=>{
  if(d.stats.total||d.pending([0]).length||d.streak()) throw Error("reset");
  return {courses:MASTERS.length,lines};
  }));
- await p.goto('/tree.html?course=italian');
+ await p.goto('/visual.html?course=italian');
  await p.waitForSelector('#branches button');
  const full=await p.locator('#branches').innerText();
  await p.check('#plan-only');
@@ -73,10 +73,10 @@ require('./server.cjs')(async(baseURL)=>{
  });
  assert.equal(await p.locator('#train').evaluate(a=>Number(new URL(a.href).searchParams.get('line'))),first+1);
  await p.click('#branches button');
- const position=await p.locator('#path').innerText();
+ const position=await p.locator('#line').innerText();
  await p.uncheck('#plan-only');
- assert.equal(await p.locator('#path').innerText(),position);
- await p.click('#prev');
+ assert.equal(await p.locator('#line').innerText(),position);
+ await p.click('#back');
  assert.equal(await p.locator('#branches').innerText(),full);
  const outside=await p.evaluate(async()=>{
    const c=await (await import('/js/courses.js')).loadCourse('italian');
@@ -88,11 +88,11 @@ require('./server.cjs')(async(baseURL)=>{
  const mobile=await p.context().newPage();
  await mobile.setViewportSize({width:375,height:812});
  await mobile.addInitScript(()=>localStorage.setItem('tempo-language','en'));
- await mobile.goto('/tree.html?course=italian&line='+(outside+1));
+ await mobile.goto('/visual.html?course=italian&line='+(outside+1));
  await mobile.getByLabel('My plan only').check({timeout:5000});
  assert.equal(await mobile.locator('#train').isVisible(),false);
  assert.equal(await mobile.locator('#save').isVisible(),false);
- assert.match(await mobile.locator('[role=status]').innerText(),/outside your plan/);
+ assert.match(await mobile.locator('#course-status').innerText(),/outside your plan/);
  assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  await mobile.uncheck('#plan-only');
  assert.ok(await mobile.locator('#train').isVisible());
@@ -138,16 +138,17 @@ require('./server.cjs')(async(baseURL)=>{
  await p.click('#branches button');
  await p.keyboard.press('ArrowLeft');
  await p.keyboard.press('ArrowRight');
- assert.match(await p.locator('#path [aria-current]').textContent(),/e4/);
- const box=await p.locator('#board').boundingBox();
- async function square(f,r){await p.mouse.click(box.x+(f-.5)*box.width/8,box.y+(8.5-r)*box.height/8)}
+ assert.match(await p.locator('#line [aria-current=true]').textContent(),/e4/);
+ const box=await p.locator('#ground cg-board').boundingBox();
+ const flipped=await p.locator('#ground.orientation-black').count();
+ async function square(f,r){await p.mouse.click(box.x+((flipped?9-f:f)-.5)*box.width/8,box.y+(8.5-(flipped?9-r:r))*box.height/8)}
  await square(5,7);await square(5,5);
  await p.waitForSelector('#save');
  await square(7,1);await square(6,3);
  await p.click('#save');
- await p.waitForURL('**/tree.html?course=custom-*');
+ await p.waitForURL('**/visual.html?course=custom-*');
  await p.waitForSelector('#train');
- assert.match(await p.locator('#path [aria-current]').textContent(),/Nf3/);
+ assert.match(await p.locator('#line [aria-current=true]').textContent(),/Nf3/);
  const download=p.waitForEvent('download');
  await p.click('#export');
  const text=require('fs').readFileSync(await (await download).path(),'utf8');
@@ -166,20 +167,22 @@ require('./server.cjs')(async(baseURL)=>{
  await p.waitForSelector('#branches button');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await p.setViewportSize({width:375,height:720});
- await p.click('.language');
+ await p.getByRole('button',{name:'EN',exact:true}).click();
  await p.waitForSelector('html[lang=en] #branches button');
  await p.click('#branches button');
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- assert.equal(await p.locator('h1').textContent(),'Continuations');
- await p.locator('.view-tabs button').nth(1).click();
- await p.waitForSelector('.diagram svg path',{state:'attached'});
- await p.locator('.diagram button').nth(2).click();
- assert.equal(await p.locator('#path button').count(),3);
- await p.locator('.view-tabs button').nth(2).click();
- assert.match(await p.locator('.diagram').textContent(),/%/);
- await p.locator('.view-tabs button').nth(3).click();
- await p.locator('.outline button').first().click();
- assert.equal(await p.locator('.outline>div').count(),1);
+ await p.waitForSelector('.vx-move.current');
+ await p.keyboard.press('ArrowLeft');
+ await p.keyboard.press('ArrowRight');
+ assert.equal(await p.locator('#line button').count(),2);
+ await p.keyboard.press('KeyN');
+ await p.keyboard.type('test');
+ assert.equal(await p.inputValue('#note'),'test');
+ await p.locator('#note').blur();
+ await p.keyboard.press('KeyT');
+ await p.waitForSelector('#threat-panel');
+ await p.keyboard.press('KeyT');
+ await p.waitForSelector('#threat-panel',{state:'hidden'});
  await p.goto('/train.html?course=caro-kann&line=1');
  await p.waitForSelector('cg-board piece');
  assert.equal(await p.evaluate(async()=>{

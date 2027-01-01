@@ -20,6 +20,8 @@ require('./server.cjs')(async baseURL=>{
  p.on('pageerror',e=>{console.log(e.message);errors.push(e.message)});
  p.on('dialog',d=>d.accept());
  p.setDefaultTimeout(12000);
+ await p.route('**/supabase.local.json',route=>route.fulfill({json:{url:baseURL,publishable:'mock'}}));
+ await p.route('**/functions/v1/lichess-explorer',route=>route.fulfill({status:503}));
  await p.goto('./?page=analysis');
  await p.click('a[href="visual.html"]');
  await p.waitForSelector('#arrows [data-arrow=e4]');
@@ -39,7 +41,7 @@ require('./server.cjs')(async baseURL=>{
  await p.click('#first');
  await p.click('#sources select:first-child');
  await p.selectOption('#sources select:first-child','live');
- await p.waitForFunction(()=>document.querySelector('#sources').textContent.includes('токен'));
+ await p.waitForFunction(()=>document.querySelector('#sources').textContent.includes('503'));
  await p.selectOption('#sources select:first-child','chess');
  await p.waitForFunction(()=>document.querySelector('#sources').textContent.includes('нет данных'));
  await p.route('**/api/public-games?*',async route=>{
@@ -50,10 +52,10 @@ require('./server.cjs')(async baseURL=>{
   if(q.get('site')==='lichess')return route.fulfill({headers,body:pgn});
   return route.fulfill({headers,json:{games:[{rules:'chess',white:{username:'Example'},black:{username:'Opponent'},pgn}]}});
  });
- await p.click('#extra summary');
+ await p.click('#extra summary:first-of-type');
  for(const id of ['chess','lichess']){
   await p.selectOption('#extra select',id);
-  await p.fill('#extra input','Example');
+  await p.fill('#extra details>input','Example');
   await p.click('#extra details>button');
   await p.waitForSelector('#extra details div button');
   await p.waitForFunction(()=>document.querySelector('.vx-option[data-san=d4]')?.innerText.includes('100%'));

@@ -67,7 +67,7 @@ require('./server.cjs')(async baseURL=>{
    await touch('touchMove',target.x+target.width/2,target.y+target.height/2);
    await p.waitForSelector('.orbit span.aim');
    await touch('touchEnd');
-   await p.waitForURL('**/tree.html?course=italian');
+   await p.waitForURL('**/visual.html?course=italian');
   }
   await p.goto('/tactics.html');
   await p.click('[data-go=mixed]');

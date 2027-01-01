@@ -5,19 +5,14 @@ require('./server.cjs')(async baseURL=>{
  try{
  const p=await browser.newPage({baseURL});
  p.setDefaultTimeout(9000);
- await p.addInitScript(()=>{
-  const get=Storage.prototype.getItem;
-  Storage.prototype.getItem=function(key){
-   return key==='lichess-explorer-token'?'mock':get.call(this,key);
-  };
- });
+ await p.route('**/supabase.local.json',route=>route.fulfill({json:{url:baseURL,publishable:'mock'}}));
  let calls=0;
- await p.route('https://explorer.lichess.ovh/**',async route=>{
+ await p.route('**/functions/v1/lichess-explorer',async route=>{
   calls++;
-  const q=new URL(route.request().url()).searchParams;
-  if(q.get('ratings')==='2200')return route.fulfill({status:429,headers:{'Retry-After':'90'}});
-  if(q.get('speeds')==='rapid')await new Promise(resolve=>setTimeout(resolve,1000));
-  const san=q.get('speeds')==='blitz'?'d4':'e4';
+  const q=route.request().postDataJSON();
+  if(q.rating==='2200')return route.fulfill({status:429,headers:{'Retry-After':'90'}});
+  if(q.speed==='rapid')await new Promise(resolve=>setTimeout(resolve,1000));
+  const san=q.speed==='blitz'?'d4':'e4';
   const row={white:6,draws:1,black:3};
   await route.fulfill({json:{...row,moves:[{san,...row}]}}).catch(()=>{});
  });
@@ -26,12 +21,11 @@ require('./server.cjs')(async baseURL=>{
  const boxes=p.locator('#sources select');
  await boxes.first().selectOption('live');
  await p.waitForFunction(()=>document.querySelector('.vx-option[data-san=e4]')?.innerText.includes('100%'));
- await boxes.nth(2).selectOption('rapid');
- await p.waitForRequest('https://explorer.lichess.ovh/**');
+ await Promise.all([p.waitForRequest('**/functions/v1/lichess-explorer'),boxes.nth(2).selectOption('rapid')]);
  await boxes.nth(2).selectOption('blitz');
  await p.waitForFunction(()=>document.querySelector('.vx-option[data-san=d4]')?.innerText.includes('100%'));
  await p.waitForTimeout(1100);
- assert.match(await p.innerText('.vx-option[data-san=d4]'),/60%/);
+ assert.deepEqual(await p.locator('.vx-option[data-san=d4] i').evaluateAll(bars=>bars.map(b=>Number(b.style.flexGrow))),[6,1,3]);
  await boxes.nth(2).selectOption('');
  await p.waitForFunction(()=>document.querySelector('.vx-option[data-san=e4]')?.innerText.includes('100%'));
  assert.equal(calls,3);

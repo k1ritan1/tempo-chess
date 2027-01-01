@@ -4,8 +4,8 @@ import { t, lang } from "./language.js";
 export function bindProgress(deck, plan, practice) {
   const tree = document.querySelector("#tree");
   tree.hidden = deck.course.section === "personal";
-  tree.href = "tree.html?course=" + encodeURIComponent(deck.course.id);
-  tree.textContent = t("Дерево","Tree");
+  tree.href = "visual.html?course=" + encodeURIComponent(deck.course.id);
+  tree.textContent = t("Карта","Map");
   document.querySelector("#progress").onclick = () => {
     const {stats, course} = deck;
     const dialog = document.createElement("dialog");

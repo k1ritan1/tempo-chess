@@ -53,7 +53,7 @@ require('./server.cjs')(async baseURL=>{
    await p.waitForSelector('.orbit span');
    await p.mouse.up();
    await p.click('.orbit a:nth-of-type(2) span');
-   await p.waitForURL('**/tree.html?course=italian');
+   await p.waitForURL('**/visual.html?course=italian');
    assert.deepEqual(errors,[]);
    await p.close();
    console.log(width,'OK');

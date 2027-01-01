@@ -20,7 +20,7 @@ const current=courses.find(c=>c.id===(query.get('course')||profile.getItem('temp
 const title=c=>english?c.title:names[c.id]||c.title;
 const lesson='train.html?course='+encodeURIComponent(current.id);
 const action=id=>lesson+'&tool='+id;
-const tree=current.section==='personal'?'tree.html?course=italian':'tree.html?course='+encodeURIComponent(current.id);
+const tree=current.section==='personal'?'visual.html?course=italian':'visual.html?course='+encodeURIComponent(current.id);
 const desk=document.querySelector('#desk');
 const route=location.pathname.split('/').pop();
 const destinations={
@@ -87,7 +87,6 @@ if(desk&&page==='me'){
 }
 if(query.has('guide')){
  if(route==='train.html')await import('./app.js');
- if(route==='tree.html')await import('./tree.js');
  if(route==='tactics.html')await import('./tactics.js');
  showGuide(query.get('guide'));
 }
@@ -104,7 +103,7 @@ function render(){
  const content=add(desk,'div');
  const sections={
   play:[['blind','board','arena'],['mixed','end','spot']],
-  analysis:[['visual','board','tree','rates'],['games','end','import']],
+  analysis:[['visual','board','rates'],['games','end','import']],
   settings:[['options','account','keys','explorer','clock','manual'],['help','tour']],
   me:[['progress','games','analysis'],['account','settings','help']],
   help:[['tour','lesson','plan','tree','ideas','import','library','resize','export','lines'],['review','modes','practice','drill','time','puzzles','mixed','patterns','repertoire','wood','spot','end'],['blind','voice','arena','board','engine','rates','games','profiles','findings'],['progress','options','keys','account','navigation','daily','share','controls','manage','explorer','clock']]
@@ -137,7 +136,7 @@ function render(){
   tour:[t('Первые ходы','First moves'),'index.html?page=tour',t('Попробуйте три хода без записи результата.','Try three moves without affecting your progress.')],
   plan:[t('План тренировки','Training plan'),action('plan'),t('Выберите число вариантов и порядок. Частота начала не равна частоте всей линии.','Pick a line count and order. Prefix counts cover only the moves shown.')],
   visual:[t('Карта дебютов','Opening map'),'visual.html',t('Доска, граф вариантов и анализ Stockfish.','Board, variation graph and Stockfish analysis.')],
-  tree:[t('Дерево дебюта','Opening tree'),tree,t('Выберите ветку или сыграйте свой ход. Новую ветку можно сохранить и выгрузить в PGN.','Follow a branch or play your own move. Save new branches and export PGN.')],
+  tree:[t('Карта курса','Course map'),tree,t('Выберите ветку или сыграйте свой ход. Новую ветку можно сохранить и выгрузить в PGN.','Follow a branch or play your own move. Save new branches and export PGN.')],
   ideas:[t('План игры','Game plan'),action('story'),t('Изучите цель дебюта перед тренировкой.','Read the main ideas before playing the line.')],
   import:[t('Импорт PGN','Import PGN'),'library.html#import',t('Вставьте запись партии и выберите сторону.','Paste a game and select your side to create a course.')],
   review:[t('Повторить позиции','Review positions'),lesson+'&mode=review',t('Сыграйте ход по памяти. Если очередь пуста, посмотрите расписание.','Recall the move. An empty queue opens the schedule.')],

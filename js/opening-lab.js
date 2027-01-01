@@ -1,3 +1,4 @@
+import {weightedMoves,accuracyText} from './accuracy.js';
 import {depth,levels} from './review-settings.js';
 import {phases,timeline} from './phases.js';
 import {Chess} from '../vendor/chess.js';
@@ -80,6 +81,70 @@ export function openingLab(parent,games,providers,signal){
   }
   if(!g.notation)node(panel,'small',t('Сохранено только начало. Обновите профиль для полной записи.','Opening only. Refresh your profile for full games.'));
   g.phases??=timeline(history);
+  const summary=node(panel,'div',null,'review-pair');
+  const moments=node(panel,'div',null,'review-moments');
+  const coach=node(panel,'section',null,'review-coach');
+  function explain(){
+   const rows=weightedMoves(g.marks,depth());
+   summary.replaceChildren();
+   moments.replaceChildren();
+   coach.replaceChildren();
+   summary.hidden=moments.hidden=coach.hidden=true;
+   ground.setAutoShapes([]);
+   if(!rows.some(Boolean))return;
+   summary.hidden=false;
+   for(const parity of [0,1]){
+    const checked=rows.filter((r,i)=>r&&i%2===parity);
+    const side=node(summary,'div');
+    node(side,'small',colorName(parity?'black':'white')+' · '+t('точность','accuracy'));
+    node(side,'strong',accuracyText(checked));
+    node(side,'small',t('Проверено ','Checked ')+checked.length+' / '+Math.floor((moves.length+1-parity)/2));
+   }
+   const drop=i=>Math.max(0,g.marks[i][3]-g.marks[i][4]);
+   const errors=history.map((_,i)=>i).filter(i=>rows[i]?.level).sort((a,b)=>drop(b)-drop(a));
+   if(errors.length){
+    moments.hidden=false;
+    node(moments,'small',t('Ключевые моменты','Key moments'));
+    for(const i of errors.slice(0,5)){
+     const b=action(moments,(1+Math.floor(i/2))+(i%2?'… ':'. ')+moves[i]+['','?!','?','??'][rows[i].level],()=>go(i+1));
+     b.dataset.severity=rows[i].level;
+     b.setAttribute('aria-pressed',String(i===ply-1));
+    }
+   }
+   const i=ply-1;
+   if(!rows[i])return;
+   coach.hidden=false;
+   const [,,level,,,lines]=g.marks[i];
+   const best=g.checks[i];
+   const move=history[i];
+   coach.dataset.severity=level;
+   node(coach,'strong',moves[i]+' · '+(levels[level]||t('Точно','Accurate'))+' · '+rows[i].accuracy.toFixed(1)+'%');
+   node(coach,'small',t('Потеря по модели · ','Model loss · ')+drop(i).toFixed(1)+t(' п. п.',' pp'));
+   if(!best)return;
+   const hint=new Chess(move.before).move(best);
+   node(coach,'p',t('Лучше было ','Better was ')+best+(hint.san.endsWith('#')?t(' — мат',' · checkmate'):hint.san.endsWith('+')?t(' с шахом',' with check'):hint.captured?t(' со взятием на ',' capturing on ')+hint.to:''));
+   const compare=action(coach,t('Сравнить на доске','Compare on board'),()=>{
+    display(move.before,g.color);
+    ground.setAutoShapes([{orig:move.from,dest:move.to,brush:'red'},{orig:hint.from,dest:hint.to,brush:'green'}]);
+    compare.textContent=t('Красный — сыграно, зелёный — лучше','Red played, green best');
+   });
+   if(lines){
+    for(const [k,line] of lines.entries()){
+     const row=node(coach,'div',null,'review-line');
+     node(row,'small',k?t('Лучше','Best'):t('В партии','Played'));
+     const variation=new Chess(move.before);
+     for(const san of line){
+      const m=variation.move(san);
+      action(row,san,()=>{
+       display(m.after,g.color,[m.from,m.to]);
+       ground.setAutoShapes([]);
+       score.textContent=t('Вариант Stockfish · ','Stockfish line · ')+san;
+      });
+     }
+    }
+   }
+   action(coach,t('Вернуться в партию','Return to game'),()=>go(ply));
+  }
   const graph=node(panel,'div',null,'eval-graph');
   const bars=moves.map((san,i)=>action(graph,'',()=>go(i+1)));
   const score=node(panel,'output',null,'eval-score');
@@ -91,12 +156,14 @@ export function openingLab(parent,games,providers,signal){
   const next=action(controls,t('Вперёд →','Next →'),()=>go(ply+1));
   const notation=node(panel,'div',null,'game-notation');
   const buttons=moves.map((san,i)=>action(notation,(i%2?'':(1+i/2)+'. ')+san,()=>go(i+1)));
-  const feedback=node(panel,'p');
+
   const retryMove=action(panel,t('Тренировать этот ход','Practise this move'),()=>{
    train([{m:history[ply-1],suggested:g.checks[ply-1],color:g.color}]);
   },'retry-move');
   const full=action(panel,'',()=>analyze?.(),'full-review');
   full.hidden=!analyze;
+  summary.before(full);
+  controls.after(coach);
   lock(busy);
   function describe(value){
    if(!Number.isFinite(value))return '—';
@@ -115,12 +182,15 @@ export function openingLab(parent,games,providers,signal){
     bar.classList.toggle('negative',height<0);
     bar.classList.toggle('boundary',i>0&&g.phases[i]!==g.phases[i-1]);
     bar.setAttribute('aria-current',String(i+1===ply));
+    const level=g.marks[i]?.[0]===depth()?g.marks[i][2]:0;
+    bar.dataset.severity=buttons[i].dataset.severity=level;
+    buttons[i].textContent=(i%2?'':(1+i/2)+'. ')+moves[i]+['','?!','?','??'][level];
     bar.title=(Math.floor(i/2)+1)+(i%2?'… ':'. ')+moves[i]+' · '+describe(value);
     bar.ariaLabel=bar.title;
     bar.tabIndex=-1;
    });
    score.textContent=phases[Number(g.phases[Math.max(0,ply-1)])]+' · '+t('Оценка за белых','White evaluation')+' '+describe(g.marks[ply-1]?.[0]===depth()?g.scores[ply-1]:undefined);
-   feedback.textContent=g.marks[ply-1]?.[0]===depth()&&g.checks[ply-1]?levels[g.marks[ply-1][2]]+' · '+t('Лучше было ','Better was ')+g.checks[ply-1]:'';
+   explain();
   };
   function go(index){
    ply=index;
@@ -134,7 +204,8 @@ export function openingLab(parent,games,providers,signal){
    notation.scrollTop=current?current.offsetTop-notation.clientHeight/2:0;
    refresh();
   }
-  go(Math.min(5,moves.length));
+  const firstError=g.marks.findIndex(m=>m?.[0]===depth()&&m[2]);
+  go(firstError>=0?firstError+1:Math.min(5,moves.length));
  }
  for(const g of games)action(entries,title(g),()=>{
   replay(g);
@@ -168,6 +239,7 @@ export function openingLab(parent,games,providers,signal){
    }
    node(panel,'h3',t('Тренировка','Practice')+' · '+(index+1)+' / '+queue.length);
    node(panel,'p',colorName(color)+' · '+t('Найдите ход Stockfish вместо ','Find the Stockfish move instead of ')+m.san);
+ 
    const feedback=node(panel,'p');
    feedback.setAttribute('role','status');
    const controls=node(panel,'div',null,'lab-actions');

@@ -19,7 +19,11 @@ async function markFresh(site,user,color,games,signal){
     seen.add(id);
   }
   signal.throwIfAborted();
-  link[color]={sampleTime:Date.now(),sample:sample(games,link[color]?.sample),ids:[...seen].slice(-500),time:Date.now()};
+  const prior=link[color]?.sample||[];
+  const fresh=sample(games,prior);
+  const identity=g=>g.source||[g.date,g.time,g.opponent,g.notation||g.start].join('/');
+  const ids=new Set(fresh.map(identity));
+  link[color]={sampleTime:Date.now(),sample:fresh.concat(prior.filter(g=>!ids.has(identity(g)))), ids:[...seen].slice(-500),time:Date.now()};
   profile.setItem(linkKey(site),JSON.stringify(link));
 }
 
@@ -134,14 +138,77 @@ export function saveChecks(site,account){
   profile.setItem(linkKey(site),JSON.stringify(current));
 }
 
-export async function syncSample(site,user,archive,signal){
+// Keep provider requests sequential. The requested count is per colour.
+export async function importGames(site,user,color,archives,limit,signal,progress){
+ const name=encodeURIComponent(user.toLowerCase());
+ const matches=new Map();
+ let until='',months;
+ if(site==='chess'){
+  const url='https://api.chess.com/pub/player/'+name+'/games/archives';
+  archives.months??=(await (await request(site,url,AbortSignal.timeout(23000),{kind:'archives',user,color})).json()).archives;
+  months=[...archives.months];
+ }
+ while(matches.size<limit){
+  signal?.throwIfAborted();
+  const params={kind:'games',user,color};
+  let text;
+  if(months){
+   const url=months.pop();
+   if(!url)break;
+   const path=new URL(url);
+   if(path.origin!=='https://api.chess.com')throw Error('archive');
+   params.month=path.pathname.split('/').slice(-2).join('/');
+   const page=await (await request(site,url,AbortSignal.timeout(23000),params)).json();
+   text=page.games.filter(g=>g.rules==='chess'&&g[color]?.username?.toLowerCase()===user.toLowerCase()).reverse().map(g=>g.pgn).join('\n\n');
+  }else{
+   if(until)params.until=until;
+   const url='https://lichess.org/api/games/user/'+name+'?max=50&color='+color+'&clocks=false&evals=false&opening=false'+(until?'&until='+until:'');
+   text=await (await request(site,url,AbortSignal.timeout(23000),params)).text();
+   if(!text.trim())break;
+  }
+  for(const g of parseGames(text,color,user).games){
+   if(g.outcome==='unknown')continue;
+   matches.set(g.gameId,g);
+   if(matches.size>=limit)break;
+  }
+  progress?.(color,matches.size);
+  if(!months){
+   const records=text.split(/\n(?=\[Event )/).filter(s=>s.trim());
+   if(records.length<50||matches.size>=limit)break;
+   const last=records.at(-1);
+   const date=last.match(/\[UTCDate "([\d.]+)"/)?.[1]?.replaceAll('.','-');
+   const time=last.match(/\[UTCTime "([\d:]+)"/)?.[1];
+   const next=Date.parse(date+'T'+time+'Z')-1;
+   if(!Number.isFinite(next)||until&&next>=Number(until))throw Error('pagination');
+   until=String(next);
+  }
+  if(matches.size<limit)await new Promise(done=>setTimeout(done,450));
+ }
+ return [...matches.values()];
+}
+
+export function importLimit(parent){
+ const label=document.createElement('label');
+ label.textContent=t('Партий за каждый цвет','Games per color');
+ const input=document.createElement('input');
+ input.type='number';input.min='1';input.step='1';input.value='50';input.required=true;
+ label.append(input);parent.append(label);
+ return input;
+}
+
+export async function syncSample(site,user,archive,signal,limit,progress){
+  if(limit!==undefined&&(!Number.isSafeInteger(limit)||limit<1))throw Error('limit');
   const sides={},archives={};
   for(const color of ['white','black']){
+    if(!archive&&limit){
+      sides[color]=await importGames(site,user,color,archives,limit,signal,progress);
+      continue;
+    }
     const text=archive??await fetchGames(site,user,color,archives);
     signal?.throwIfAborted();
     const {games}=parseGames(text,color,user);
     const unique=[...new Map(games.map(g=>[g.gameId,g])).values()];
-    sides[color]=unique;
+    sides[color]=unique.filter(g=>g.outcome!=='unknown').slice(0,limit);
   }
   if(!sides.white.length&&!sides.black.length)throw Error('empty');
   const previous=linked(site);
@@ -162,7 +229,7 @@ export async function syncSample(site,user,archive,signal){
       counts.set(id,(counts.get(id)||0)+1);
     }
     prior[color]={sample:[]};
-    if(!archive){
+    {
       const key=g=>g.source||[g.date,g.time,g.opponent,(g.notation||g.start).join(' ')].join('/');
       const ids=new Set(fresh.map(key));
       for(const game of old){
@@ -174,11 +241,12 @@ export async function syncSample(site,user,archive,signal){
         prior[color].sample.push(game);
         if(!ids.has(key(game)))fresh.push(game);
       }
-    }else prior[color].sample=old;
-    link[color]={...link[color],sample:fresh.slice(0,50),sampleTime:Date.now()};
+    }
+    link[color]={...link[color],sample:fresh,sampleTime:Date.now()};
   }
   link.trend=collect(prior);
   profile.setItem(linkKey(site),JSON.stringify(link));
+  return sides.white.length+sides.black.length;
 }
 
 export function leaks(course, deck, practice) {
@@ -186,8 +254,8 @@ export function leaks(course, deck, practice) {
   const dialog = document.createElement("dialog");
   dialog.className = "plan-dialog leaks";
   dialog.innerHTML = `<div class="presets"><h2>Мои партии</h2><button id="exit">Закрыть</button></div>
-  <p>${t("Первое отклонение от курса за " + (course.color === "white" ? "белых" : "чёрных") + ". До 50 партий.", "First deviation as " + course.color + ". Up to 50 games.")}</p>
-  <select><option value="file">Файл PGN</option><option value="lichess">Lichess</option><option value="chess">Chess.com · последний месяц</option></select>
+  <p>${t("Первое отклонение от курса за " + (course.color === "white" ? "белых" : "чёрных") + ".", "First deviation as " + course.color + ".")}</p>
+  <select><option value="file">Файл PGN</option><option value="lichess">Lichess</option><option value="chess">Chess.com</option></select>
   <input id="local-file" type="file" accept=".pgn,.txt">
   <input type="text" aria-label="${t('Имя игрока','Player name')}">
   <section id="public-link" hidden>
@@ -208,6 +276,8 @@ export function leaks(course, deck, practice) {
   const site = find("select"),
     file = find("[type=file]"),
     name = find("[type=text]");
+  const amount=importLimit(dialog);
+  find('#run').before(amount.parentElement);
   find("#exit").onclick = () => dialog.close();
   dialog.onclose = () => {stop.abort();dialog.remove()};
   const remember=find('[type=checkbox]');
@@ -295,6 +365,7 @@ export function leaks(course, deck, practice) {
   site.value=['lichess','chess'].find(id=>linked(id))||'file';
   site.onchange();
   find("#run").onclick = async () => {
+    if(!amount.reportValidity())return;
     const report = find("#report");
     const results = find("#results");
     const user = file.hidden?playerName(name.value):name.value.trim();
@@ -310,10 +381,11 @@ export function leaks(course, deck, practice) {
       const imported=archive.files[0];
       archive.value='';
       const text = imported?await imported.text():file.hidden
-        ? await fetchGames(site.value, user, course.color)
+        ? null
         : await file.files[0].text();
       const hits = new Map();
-      const parsed=parseGames(text,course.color,user);
+      const parsed=text===null?{games:await importGames(site.value,user,course.color,{},amount.valueAsNumber,stop.signal),skipped:0}:parseGames(text,course.color,user);
+      parsed.games=parsed.games.slice(0,amount.valueAsNumber);
       const skipped=parsed.skipped;
       const games=file.hidden?[...new Map(parsed.games.map(g=>[g.gameId,g])).values()]:parsed.games;
       const syncing=file.hidden && remember.checked && games.length;

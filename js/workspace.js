@@ -236,7 +236,7 @@ function render(){
   const analyze=add(side,'button',items.board[0],'path-link');
   analyze.disabled=true;
   const stats=add(side,'button',t('Моя статистика','My statistics'),'path-link');
-  for(const id of ['games','blind'])row(side,id,false);
+  for(const id of ['visual','games','blind'])row(side,id,false);
   const tools=add(content,'div',null,'home-tools');
   tools.hidden=true;
   function collapse(){

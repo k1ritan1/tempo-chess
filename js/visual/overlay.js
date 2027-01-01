@@ -56,7 +56,7 @@ export function arrows(host,rows,black,enter,go){
   const side=(earlier%2?1:-1)*(earlier===i?1:-1);
   svg(group,'path',{d:arrowPath(x,y,a,b,width,side),fill:stroke,
    stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round'});
-  const text=[node.san,percent(stat?.share),value].join('  ');
+  const text=row.caption??[node.san,percent(stat?.share),value].join('  ');
   const w=54+text.length*12;
   const candidates=[];
   for(const sign of [1,-1])for(const off of [60,118,176,234])for(const side of [0,64,132,210]){

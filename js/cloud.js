@@ -24,7 +24,17 @@ const cancelled=returning&&(authURL.searchParams.has('error')||new URLSearchPara
 const prefix = "sync:";
 const allowed = (k) =>
   /^(tempo:(?!last$|my-)|openreps:(clock:|settings$|custom-courses$|tactics$|progress:(?!my-)))/.test(k);
-let account, active, timeout;
+let lastRead=0, account, active, timeout, syncStage='read';
+const diagnosticKey='tempo.sync.diagnostics';
+function diagnostics(){
+  try{return JSON.parse(sessionStorage.getItem(diagnosticKey)||'[]')}catch{return []}
+}
+function recordSyncError(error){
+  const status=[401,403,409,429,500,502,503,504].includes(error?.status)?String(error.status):null;
+  const code=['42501','23505','PGRST116','PGRST301'].includes(error?.code)?error.code:null;
+  const reason=status||code||(error instanceof TypeError?'network':'unknown');
+  try{sessionStorage.setItem(diagnosticKey,JSON.stringify([{time:new Date().toISOString(),stage:syncStage,reason},...diagnostics()].slice(0,10)))}catch{}
+}
 function label(text) {
   if (button) button.textContent = text;
   const top=document.querySelector('#account-head');
@@ -40,6 +50,7 @@ async function reconcile(choose) {
   const player = account;
   if (!player) return;
   label(t('Обновление…','Syncing…'));
+  syncStage='read';
   const table = () => client.from("tempo_progress");
   const { data, error } = await table()
     .select("item,revision")
@@ -53,6 +64,20 @@ async function reconcile(choose) {
     ),
   ]);
   const incoming = [];
+  // Fetch only changed rows, in bounded batches. Check revisions before applying.
+  const changed = data.filter(row => allowed(row.item) &&
+    JSON.parse(profile.getItem(prefix + row.item) || "null")?.revision !== row.revision);
+  for(let i=0;i<changed.length;i+=25){
+    const batch=changed.slice(i,i+25);
+    const latest=await table().select("item,revision,payload").eq("player",player)
+      .in("item",batch.map(row=>row.item));
+    if(latest.error)throw latest.error;
+    for(const row of batch){
+      const match=latest.data.find(x=>x.item===row.item&&x.revision===row.revision);
+      if(!match){queue();return}
+      row.payload=match.payload;
+    }
+  }
   for (const item of keys) {
     if (!allowed(item)) continue;
     const row = remote.get(item);
@@ -61,16 +86,8 @@ async function reconcile(choose) {
     const hash = await digest(payload);
     let revision = row?.revision;
     if (row && old?.revision === revision && hash === old.hash) continue;
-    if (row && old?.revision !== revision) {
-      const latest = await table()
-        .select("payload")
-        .eq("player", player)
-        .eq("item", item)
-        .eq("revision", revision)
-        .single();
-      if (latest.error) throw latest.error;
-      row.payload = latest.data.payload;
-    }
+    if(player!==account)return;
+    if(row && old?.revision!==revision && !("payload" in row)){queue();return}
     if (payload !== row?.payload) {
       const blank =
         item.startsWith("tempo:") &&
@@ -104,6 +121,7 @@ async function reconcile(choose) {
       }
       if (!row && payload === null) continue;
       revision = crypto.randomUUID();
+      syncStage='upload';
       const request = row
         ? table()
             .update({ payload, revision })
@@ -112,11 +130,17 @@ async function reconcile(choose) {
             .eq("revision", row.revision)
         : table().insert({ player, item, payload, revision });
       const result = await request.select("revision").single();
+      if(["PGRST116","23505"].includes(result.error?.code)){
+        label(t('Версия изменилась, повторяем…','Version changed, retrying…'));
+        queue();return;
+      }
       if (result.error) throw result.error;
     }
     profile.setItem(prefix + item, JSON.stringify({ hash, revision }));
   }
+  if(player!==account)return;
   if (incoming.length) {
+    syncStage='restore';
     if (incoming.some((x) => profile.getItem(x.item) !== x.payload)) {
       label(t('Повторить синхронизацию','Retry sync'));
       return;
@@ -141,15 +165,17 @@ function sync(choose = false) {
     queue();
     return active;
   }
+  clearTimeout(timeout);timeout=null;
+  lastRead=Date.now();
   active = reconcile(choose)
-    .catch(() => label(t('Повторить','Retry')))
+    .catch(error => {recordSyncError(error);label(t('Повторить','Retry'))})
     .finally(() => (active = null));
   return active;
 }
 function queue() {
   if (!account) return;
   clearTimeout(timeout);
-  timeout = setTimeout(sync, 1400);
+  timeout = setTimeout(sync, 4000);
 }
 async function connect(session) {
   const id=session?.user.id;
@@ -192,6 +218,19 @@ function panel() {
   dialog.onclose = () => dialog.remove();
   showPage(dialog,'cloud');
   if (account) {
+    const entries=diagnostics();
+    if(entries.length){
+      const details=document.createElement('details');
+      const summary=document.createElement('summary');
+      summary.textContent=t('Ошибки синхронизации в этой вкладке','Sync errors in this tab');
+      details.append(summary);
+      for(const entry of entries){
+        const line=document.createElement('p');
+        line.textContent=entry.time+' · '+entry.stage+' · '+entry.reason;
+        details.append(line);
+      }
+      dialog.append(details);
+    }
     client.auth
       .getSession()
       .then(
@@ -275,19 +314,19 @@ function panel() {
   };
 }
 if(button)button.onclick=panel;
-setInterval(()=>{if(account&&!document.hidden&&!active)sync()},60000);
+setInterval(()=>{if(account&&!document.hidden&&!active&&Date.now()-lastRead>240000)sync()},60000);
 client.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'&&owner&&window.localStorage.getItem('tempo.active'))switchPlayer(null);
   if(event==='SIGNED_IN'&&account&&session.user.id!==account)location.reload();
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)queue();else sync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(Date.now()-lastRead>60000)queue()}else if(timeout)sync()});
 window.addEventListener("tempo-save", (e) => {
   if(e.detail.startsWith('openreps:clock:')){
     if(document.hidden)sync();
   }else if(allowed(e.detail))queue();
 });
 window.addEventListener("online", queue);
-window.addEventListener("focus", queue);
+window.addEventListener("focus", ()=>{if(Date.now()-lastRead>60000)queue()});
 client.auth
   .getSession()
   .then(async({data})=>{

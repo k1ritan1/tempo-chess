@@ -1,3 +1,4 @@
+import {gestures} from '../js/gestures.js';
 import React,{useEffect,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ReactFlow,Background,Controls,Handle,Position} from '@xyflow/react';
@@ -26,11 +27,21 @@ function Graph({host,nodes,edges,active}){
   };
   const resize=new ResizeObserver(center);
   resize.observe(host);
-  return ()=>resize.disconnect();
- },[flow,active,pos?.x,pos?.y,extent,children.length]);
+  host.addEventListener("recenter",center);
+  return ()=>{resize.disconnect();host.removeEventListener("recenter",center)};
+ },[flow,active]);
+ useEffect(()=>{
+  if(!flow)return;
+  const transform=(x,y,k,dx=0,dy=0)=>{
+   const v=flow.getViewport();
+   const zoom=Math.min(3,Math.max(.1,v.zoom*k));
+   flow.setViewport({zoom,x:x+dx+(v.x-x)*zoom/v.zoom,y:y+dy+(v.y-y)*zoom/v.zoom});
+  };
+  return gestures(host,transform);
+ },[host,flow]);
  return <ReactFlow onInit={set} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
    nodesDraggable={false} nodesConnectable={false} elementsSelectable={false}
-   deleteKeyCode={null} minZoom={.15} maxZoom={1.8} defaultViewport={{x:0,y:0,zoom:.85}}>
+   deleteKeyCode={null} panOnDrag={false} zoomOnScroll={false} zoomOnPinch={false} zoomOnDoubleClick={false} minZoom={.1} maxZoom={3} defaultViewport={{x:0,y:0,zoom:.85}}>
    <Background color="var(--line)" gap={18} size={1.4}/>
    <Controls showInteractive={false} fitViewOptions={{padding:.1,maxZoom:1.1}}/>
  </ReactFlow>;

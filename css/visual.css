@@ -73,3 +73,11 @@ body.vx{margin:0;background-color:var(--bg);color:var(--text);font-size:15px;fon
 #sources details{width:100%}
 #sources summary{cursor:pointer;color:var(--mint);font-size:14px}
 .vx-move.preferred{border-bottom:2px solid var(--mint)}
+.vx [hidden]{display:none!important}
+#sources input{min-width:0;max-width:100%}
+#arrows>text,#arrows>rect{pointer-events:none}
+#flow,#flow .react-flow__pane,#flow .vx-move{touch-action:none;user-select:none;overscroll-behavior:contain}
+#flow .react-flow__pane{cursor:grab}
+#flow .react-flow__pane:active{cursor:grabbing}
+#flow .react-flow__controls button{width:42px;height:42px}
+#flow+small{display:block;margin-top:8px}

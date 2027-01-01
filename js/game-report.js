@@ -6,7 +6,7 @@ import {phases,timeline} from './phases.js';
 import {openingLab} from './opening-lab.js';
 import {Chess} from '../vendor/chess.js';
 import {t,lang} from './language.js';
-import {fetchGames,linked,saveChecks,playerName,retryMessage,syncSample} from './leaks.js';
+import {importLimit,importGames,linked,saveChecks,playerName,retryMessage,syncSample} from './leaks.js';
 import {evaluateMoves,parseGames} from './game-review.js';
 
 
@@ -233,7 +233,7 @@ export function gameReport(root,openStudy){
  filter.ariaLabel=t('Источник партий','Game source');
  const settings=add(root,'details');
  add(settings,'summary',t('Профили и обновление','Profiles and refresh'));
- add(settings,'p',t('На этом устройстве сохраняются ник, соперники, даты, результаты и ходы. До 50 партий на цвет. Для Chess.com берём последний месяц с партиями.','This device stores your username, opponents, dates, results and moves. Up to 50 games per color. Chess.com uses the latest active month.'));
+ add(settings,'p',t('На этом устройстве сохраняются ник, соперники, даты, результаты и ходы. Задайте число партий за каждый цвет. Старые партии сохраняются.','This device stores your username, opponents, dates, results and moves. Choose the number per color. Older games are kept.'));
  const fields=add(settings,'div',null,'profile-fields');
  const status=add(settings,'p');
  status.setAttribute('role','status');
@@ -249,6 +249,7 @@ export function gameReport(root,openStudy){
  const opponent=add(form,'input');
  opponent.required=true;
  opponent.placeholder=opponent.ariaLabel=t('Ник соперника','Opponent username');
+ const prepCount=importLimit(form);
  const go=add(form,'button',t('Посмотреть дебюты','Explore openings'));
  const results=add(prep,'div');
  results.setAttribute('role','status');
@@ -263,8 +264,7 @@ export function gameReport(root,openStudy){
    const archives={};
    const groups=[];
    for(const [color,label] of Object.entries(sides)){
-    const pgn=await fetchGames(site,user,color,archives);
-    const games=parseGames(pgn,color,user).games.filter(g=>g.outcome!=='unknown');
+    const games=await importGames(site,user,color,archives,prepCount.valueAsNumber);
     const families=new Map();
     for(const game of games){
      const name=opening(game);
@@ -402,6 +402,10 @@ export function gameReport(root,openStudy){
    add(analysis,'p',key+' · '+subset.length);
    detail.scrollIntoView({block:'start'});
   }
+  const recent=add(body,'button',t('Разобрать последнюю партию','Review latest game'),'train-errors');
+  grid.before(recent);
+  const ordered=[...data].sort((a,b)=>[b.date,b.time].join(' ').localeCompare([a.date,a.time].join(' ')));
+  recent.onclick=()=>choose(t('Партии по дате','Games by date'),ordered,recent);
   for(const [key,group] of [...groups].sort((a,b)=>b[1].length-a[1].length)){
    const row=add(index,'button',null,'opening-frequency');
    add(row,'span',key);
@@ -425,6 +429,7 @@ export function gameReport(root,openStudy){
   input.placeholder=t('Ник или ссылка','Username or URL');
   input.value=linked(site)?.user||'';
   input.required=true;
+  const amount=importLimit(form);
   const button=add(form,'button',t('Обновить','Refresh'));
   const upload=add(box,'label',t('Вместо обновления загрузить PGN','Import PGN instead of refreshing'),'report-upload');
   const file=add(upload,'input');
@@ -444,11 +449,13 @@ export function gameReport(root,openStudy){
    button.disabled=input.disabled=file.disabled=true;
    status.textContent=title+' · '+t('Загрузка партий…','Loading games…');
    try{
-    await syncSample(site,user,archive?await archive.text():undefined);
+    const count=await syncSample(site,user,archive?await archive.text():undefined,undefined,amount.valueAsNumber,
+      (color,n)=>status.textContent=title+' · '+sides[color]+' '+n+' / '+amount.value);
     input.value=user;
     render('all');
-    status.textContent=title+' · '+t('Партии обновлены','Games updated');
+    status.textContent=title+' · '+t('Получено партий · ','Games fetched · ')+count;
    }catch(error){
+    if(error.name==='QuotaExceededError'){status.textContent=t('Недостаточно места. Выберите меньше партий.','Storage full. Choose fewer games.');return}
     status.textContent=title+' · '+(retryMessage(site)||(error.message==='empty'?t('Нет подходящих партий.','No matching games.'):t('Не удалось обновить. Проверьте ник и подключение.','Refresh failed. Check username and connection.')));
    }finally{button.disabled=input.disabled=file.disabled=false;auto.busy(false);auto.reset()}
   };

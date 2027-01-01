@@ -1,3 +1,4 @@
+import {gestures} from './gestures.js';
 import {t} from './language.js';
 
 function build(course,ids){
@@ -41,6 +42,7 @@ export function branchViews(course,plan,select){
     list.hidden=heading.hidden=!!mode;
     canvas.hidden=caption.hidden=!mode;
     tools.hidden=mode!==1&&mode!==2;
+    canvas.style.touchAction=mode===1||mode===2?'none':'';
     canvas.classList.toggle('fitted',fit&&mode!==3);
     toggle.textContent=all?t('Развилка','Fork'):t('Всё дерево','Full tree');
     canvas.replaceChildren();
@@ -50,7 +52,7 @@ export function branchViews(course,plan,select){
     for(const san of position)active=active?.children.get(san);
     caption.textContent=mode===2?t('Толщина и доля показывают, сколько вариантов родительской ветки идёт этим ходом.','Width and share count course lines taking this move from its parent.'):
       mode===3?t('Стрелка сворачивает ветку. Ход открывает позицию.','Use arrows to collapse branches. Select a move to open its position.'):
-      t('Прокручивайте дерево и выбирайте ход.','Scroll the tree and select a move.');
+      t('Тяните дерево мышью или пальцем. Масштаб — колесом или двумя пальцами.','Drag to pan. Scroll or pinch to zoom.');
     let focus=active||root;
     if(!all&&mode!==3){
       while(focus.children.size===1)focus=focus.children.values().next().value;
@@ -149,6 +151,16 @@ export function branchViews(course,plan,select){
     }
     if(target)canvas.scrollTo(target.offsetLeft-Math.min(canvas.clientWidth*.32,dx*.66),target.offsetTop-canvas.clientHeight/2);
   }
+  gestures(canvas,(x,y,k,dx,dy)=>{
+    if(k===1){canvas.scrollBy(-dx,-dy);return}
+    const origin=canvas.firstElementChild.getBoundingClientRect();
+    const rect=canvas.getBoundingClientRect();
+    const u=(x+rect.left-origin.left)/zoom,v=(y+rect.top-origin.top)/zoom;
+    fit=false;
+    zoom=Math.min(2.5,Math.max(.04,zoom*k));
+    draw();
+    canvas.scrollTo(u*zoom-x-dx,v*zoom-y-dy);
+  },()=>mode===1||mode===2);
   control(tools,'−',()=>{if(zoom<=.55){fit=all=true}else zoom-=.15;draw()}).ariaLabel=t('Уменьшить','Zoom out');
   control(tools,'+',()=>{fit=false;zoom=Math.max(.45,Math.min(1.9,zoom+.15));draw()}).ariaLabel=t('Увеличить','Zoom in');
   control(tools,t('К позиции','Center'),()=>{fit=false;zoom=1;draw()});

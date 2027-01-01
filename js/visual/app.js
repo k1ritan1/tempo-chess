@@ -2,7 +2,9 @@ import {analyze,grade,scoreText} from './engine.js';
 import {dataset,stats,games,fenKey} from './data.js';
 import {arrows,color,percent} from './overlay.js';
 import {depth} from '../review-settings.js';
-import {syncSample,playerName,linked,retryMessage} from '../leaks.js';
+import {annotate,control} from './modes.js';
+
+import {importGames,importLimit,syncSample,playerName,linked,retryMessage} from '../leaks.js';
 import {Chess} from '../../vendor/chess.js';
 import {Chessground} from '../../vendor/chessground.min.js';
 import {graph} from '../../vendor/visual.js';
@@ -61,6 +63,9 @@ function save(){
  catch{$('#message').textContent=t('Не удалось сохранить карту','Could not save map')}
 }
 const draw=graph($('#flow'));
+const recenter=el($('.vx-mid .vx-bar'),'button',t('К ходу','Center move'),()=>$('#flow').dispatchEvent(new Event('recenter')));
+const guide=el($('.vx-mid'),'small',t('Тяните граф мышью или пальцем. Масштаб — колесом или двумя пальцами.','Drag to pan. Scroll or pinch to zoom.'));
+$('#flow').after(guide);
 function move(from,to){
  const promotions=new Chess(current.fen).moves({verbose:true}).filter(m=>m.from===from&&m.to===to&&m.promotion);
  if(!promotions.length)return play({from,to});
@@ -147,6 +152,7 @@ provider.add(new Option('Chess.com','chess'));
 provider.add(new Option('Lichess','lichess'));
 const username=el(gamesBox,'input','');
 username.placeholder=username.ariaLabel=t('Ник или ссылка','Username or link');
+const amount=importLimit(gamesBox);
 const fetchButton=el(gamesBox,'button',t('Загрузить','Fetch'));
 const feedback=el(gamesBox,'output','');
 const records=el(gamesBox,'div','');
@@ -164,20 +170,22 @@ function showGames(){
   });
  }
 }
-provider.onchange=showGames;
+provider.onchange=()=>{showGames();if(mode.value==='mine'){source.value=provider.value;changeSource()}};
 fetchButton.onclick=async()=>{
  const site=provider.value,user=playerName(username.value);
  if(!/^[\w-]{1,50}$/.test(user)){feedback.textContent=t('Проверьте ник','Check username');return}
+ if(!amount.reportValidity())return;
  const old=linked(site);
  if(old&&old.user.toLowerCase()!==user.toLowerCase()&&!confirm(t('Заменить профиль и его выборку партий?','Replace the linked profile and its games?')))return;
  fetchButton.disabled=provider.disabled=username.disabled=true;
  feedback.textContent=t('Загрузка…','Loading…');
  try{
-  await syncSample(site,user);
+  await syncSample(site,user,undefined,undefined,amount.valueAsNumber,
+   (color,n)=>feedback.textContent=(color==='white'?t('Белые','White'):t('Чёрные','Black'))+' · '+n);
   showGames();
   feedback.textContent=t('Завершено · ','Completed · ')+games(site).length;
   source.value=site;changeSource();
- }catch{feedback.textContent=retryMessage(site)||t('Не удалось загрузить партии','Game import failed')}
+ }catch(error){feedback.textContent=error.name==='QuotaExceededError'?t('Не хватает места. Уменьшите выборку.','Storage full. Reduce the sample.'):retryMessage(site)||t('Не удалось загрузить партии','Game import failed')}
  finally{fetchButton.disabled=provider.disabled=username.disabled=false}
 };
 showGames();
@@ -187,6 +195,57 @@ legend.className='vx-key';
 const grades=[t('Точно','Accurate'),t('Неточность','Inaccuracy'),t('Ошибка','Mistake'),t('Зевок','Blunder')];
 [...grades,t('Без оценки','Unscored')].forEach((name,i)=>el(legend,'span',name).style.setProperty('--ink',color(i)));
 let request,probe,activeRows=[],openingDb={},suggestions=[],positions=new WeakMap(),book=new WeakMap(),maxRows=4;
+const mobile=matchMedia('(pointer: coarse)').matches;
+if(mobile){limits.value='8';engine.setAttribute('aria-pressed','false')}
+const mode=filter(t('Обзор','Overview'),[
+ ['prob',t('Вероятность','Probability')],['engine',t('Движок','Engine')],
+ ['rare',t('Сюрприз','Surprise')],['wins',t('Результаты','Winrate')],
+ ['heat',t('Контроль полей','Heatmap')],['threat',t('Угрозы','Threat')],
+ ['mine',t('Мой репертуар','Personal repertoire')],['prep',t('Соперник','Opponent preparation')]
+]);
+$('#sources').prepend(mode);
+const side=filter(t('Баланс атак','Attack balance'),[['w',t('Атаки белых','White attacks')],['b',t('Атаки чёрных','Black attacks')]]);
+const focus=filter(t('Все фигуры','All pieces'),[]);
+side.onchange=focus.onchange=()=>refresh();
+const compare=filter(t('Без сравнения','No comparison'),[['live',t('Группа Lichess','Lichess pool')],['masters',t('Мастера','Masters')]]);
+const hint=el($('#sources'),'small','');
+const motifs=el($('#analysis'),'small','');
+const rival=el($('#sources'),'input','');
+rival.placeholder=rival.ariaLabel=t('Ник Lichess','Lichess username');
+let opponents=[],opponentName='',benchmark;
+const opponentLimit=importLimit($('#sources'));
+const prepare=el($('#sources'),'button',t('Подготовиться','Prepare'),async()=>{
+ const user=playerName(rival.value);
+ if(!/^[\w-]{1,30}$/.test(user)){hint.textContent=t('Проверьте ник','Check username');return}
+ if(!opponentLimit.reportValidity())return;
+ prepare.disabled=true;
+ try{
+  const rows=[];
+  for(const color of ['white','black']){
+   const games=await importGames('lichess',user,color,{},opponentLimit.valueAsNumber);
+   for(const g of games)if(g.outcome!=='unknown')rows.push({notation:g.notation,color,outcome:g.outcome});
+  }
+  opponents=rows;opponentName=user;
+  if(mode.value==='prep')changeSource();
+ }catch{hint.textContent=t('Не удалось загрузить партии','Game import failed')}
+ finally{prepare.disabled=false}
+});
+mode.onchange=()=>{
+ const m=mode.value;
+ positions=new WeakMap();
+ if(m==='mine')source.value=provider.value;
+ else if(m==='prob')source.value='live';
+ else if(m==='prep')compare.value='';
+ engine.setAttribute('aria-pressed',String(['engine','rare','threat'].includes(m)||(!mobile&&!m)));
+ changeSource();
+};
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&enabled(engine)){
+  request?.abort();probe?.abort();
+  engine.setAttribute('aria-pressed','false');
+  info.textContent=t('Анализ остановлен в фоне','Analysis stopped in background');
+ }
+});
 const enabled=b=>b.getAttribute('aria-pressed')==='true';
 function toggle(b){b.setAttribute('aria-pressed',String(!enabled(b)))}
 function changeSource(){
@@ -194,7 +253,29 @@ function changeSource(){
  load();
 }
 function filters(){
- rating.hidden=speed.hidden=config.hidden=source.value!=='live';
+ const m=mode.value;
+ const local=m==='mine'||m==='prep';
+ opponentLimit.parentElement.hidden=rival.hidden=prepare.hidden=m!=='prep';
+ side.hidden=m!=='heat';
+ focus.hidden=!['heat','threat'].includes(m);
+ compare.hidden=m!=='mine';
+ source.hidden=local||['engine','heat','threat'].includes(m);
+ rating.hidden=speed.hidden=config.hidden=local?m==='prep'||compare.value!=='live':source.hidden||source.value!=='live';
+ engine.hidden=limits.hidden=m==='prep';
+ gamesBox.hidden=m==='prep';
+ hint.textContent=({
+  rare:t('Частота <5%, потеря ≤0,30 пешки среди MultiPV. Редкость не гарантирует перевеса.','Share <5%, loss ≤0.30 pawns among MultiPV. Rarity does not guarantee an edge.'),
+  engine:t('Δ в пешках. ★ лучший, ! отрыв ≥1,50, ✓ потеря ≤0,15. !! возможная жертва по линии. Теория по ECO.','Δ in pawns. ★ best, ! lead ≥1.50, ✓ loss ≤0.15. !! possible PV sacrifice. Book by ECO.'),
+  heat:t('Синий — белые, оранжевый — чёрные. Число атак или разница. Для фигуры — после хода.','Blue for White, orange for Black. Attack count or difference. Select a piece for control after moving.'),
+  threat:t('Пунктир — атаки и защита (зелёный). Сплошные — шахи и взятия из MultiPV. Вилки требуют проверки.','Dashed attacks and green defenses. Solid checks and captures from MultiPV. Verify possible forks.'),
+  prep:t('Только до игры. Завершённые партии за ходящую сторону · ','Before play only. Finished games as mover · ')+opponentName,
+  mine:t('Сторона хода · ошибки из сохранённых разборов. Площадка в импорте.','Mover only · errors from saved reviews. Select site in import.'),
+  wins:t('Победы/ничьи/поражения. История выборки не предсказывает ваш результат.','Wins/draws/losses. History does not predict your result.')
+ })||t('⚠ меньше 30 партий. Частота в выборке, без прогноза.','⚠ under 30 games. Sample frequency only.');
+ if(!focus.hidden){
+  focus.options.length=1;
+  for(const p of new Chess(current.fen).board().flat().filter(Boolean))if(m==='threat'||p.color===current.fen.split(' ')[1])focus.add(new Option(p.type.toUpperCase()+' '+p.square,p.square));
+ }
 }
 source.onchange=changeSource;
 engine.onclick=()=>{toggle(engine);positions=new WeakMap();load()};
@@ -209,7 +290,7 @@ function details(parent,san){
  return {stat,line,level,value:scoreText(line)};
 }
 async function inspect(n){
- if(!enabled(engine))return;
+ if(!enabled(engine)||document.hidden||mode.value==='prep')return;
  probe?.abort();
  const action=probe=new AbortController();
  const analysis=positions.get(current);
@@ -234,6 +315,7 @@ function load(){
  const {signal}=request=new AbortController();
  const n=current;
  const c=new Chess(n.fen);
+ benchmark=null;
  filters();
  maxRows=4;
  evaluation.textContent=info.textContent='';
@@ -243,18 +325,33 @@ function load(){
  if(c.isGameOver()){
   evaluation.textContent=c.isCheckmate()?(c.turn()==='w'?'0–1':'1–0'):'½–½';
   sample.textContent=t('Партия завершена','Game over');return}
- const observed=stats(n,source.value,rating.value,speed.value,signal).then(data=>{
+ const m=mode.value;
+ const skip=['engine','heat','threat'].includes(m);
+ const collection=m==='prep'?opponents:m==='mine'?games(provider.value):undefined;
+ const observed=(skip?Promise.resolve({total:0,moves:[]}):stats(n,collection?'sample':source.value,rating.value,speed.value,signal,collection)).then(async data=>{
   if(signal.aborted)return;
   book.set(n,data);
   sample.textContent=data.total?t('Партий · ','Games · ')+data.total.toLocaleString():t('Для этой позиции нет данных','No data for this position');
-  if(source.value==='archive')sample.textContent+=t(' · совпадение ходов, от 20 партий',' · exact sequences, 20+ games');
+  if(skip)sample.textContent='';
+  if(data.total&&data.total<30)sample.textContent+=t(' ⚠ Малая выборка',' ⚠ Small sample');
+  if(m==='mine'&&compare.value){
+   refresh();
+   const live=compare.value==='live';
+   try{
+    const ref=await stats(n,compare.value,live?rating.value:'',live?speed.value:'',signal);
+    if(signal.aborted)return;
+    benchmark=ref;
+    sample.textContent+=' · '+compare.selectedOptions[0].text+' n='+ref.total;
+   }catch{if(signal.aborted)return;sample.textContent+=t(' · сравнение недоступно',' · comparison unavailable')}
+  }
+  if(!skip&&!collection&&source.value==='archive')sample.textContent+=t(' · совпадение ходов, от 20 партий',' · exact sequences, 20+ games');
   refresh();
  }).catch(err=>{
   if(signal.aborted)return;
   sample.textContent=err.name==='Error'?err.message:t('Статистика недоступна','Statistics unavailable');
   el(sample,'button',t('Повторить','Retry'),load);
  });
- if(!enabled(engine))return;
+ if(!enabled(engine)||document.hidden||m==='prep')return;
  info.textContent=t('Анализ позиции…','Analyzing position…');
  analyze(n.fen,+limits.value,signal).then(async lines=>{
   if(signal.aborted)return;
@@ -262,6 +359,7 @@ function load(){
   evaluation.textContent=scoreText(lines[0]);
   info.textContent='MultiPV · '+lines.length+' · '+lines[0].pv.join(' ');
   refresh();
+  if(mobile||m==='rare'||m==='threat')return;
   const parentAnalysis=positions.get(n.parent);
   if(parentAnalysis&&!parentAnalysis.scores.has(n.san)){
    const [played]=await analyze(n.parent.fen,+limits.value,signal,n.code);
@@ -304,11 +402,60 @@ function refresh(){
   ...legal
  ])].filter(san=>legal.includes(san));
  const priority=[...new Set([...current.kids.map(n=>n.san),...order.slice(0,maxRows),...(variations?.scores.keys()||[])])];
- activeRows=priority.map(san=>({node:child(current,san,false),...details(current,san)}));
+ const m=mode.value;
+ const personal=['mine','prep'].includes(m);
+ const pool=benchmark?.moves||[];
+ const ranked=[...new Set([...(data?.moves||[]).map(x=>x.san),...pool.map(x=>x.san)])].filter(s=>legal.includes(s));
+ let visible=priority;
+ if(personal||['prob','wins'].includes(m))visible=ranked.slice(0,maxRows);
+ if(m==='rare')visible=[...(variations?.scores.keys()||[])];
+ if(m==='engine'||m==='threat')visible=[...new Set([...(variations?.scores.keys()||[]),...order.slice(0,maxRows)])];
+ activeRows=visible.map(san=>({node:child(current,san,false),...details(current,san)}));
+ for(const row of activeRows){
+  const {node,stat,line}=row;
+  annotate(row,variations,moves.turn()==='w',!!openingDb[fenKey(node)]?.[0]);
+  const notes=[];
+  if(line)notes.push(row.grade);
+  if(stat){
+   const results=[stat.wins,stat.draws,stat.count-stat.wins-stat.draws].join('/');
+   notes.push(results+' · n='+stat.count+(stat.count<30?' ⚠':''));
+   if(m==='threat')row.caption=node.san;
+   if(m==='wins')row.caption=node.san+' '+percent(stat.winRate)+' '+results;
+   if(personal){
+    if(stat.errors>=2)notes.push(t('Ошибки ×','Errors ×')+stat.errors);
+    if(stat.count-stat.wins-stat.draws>=2&&stat.winRate<.4)notes.push(t('Повторные поражения','Repeated losses'));
+    if(stat.share<.05)notes.push(t('Редкий','Rare'));
+   }
+  }
+  if(personal&&benchmark){
+   const ref=pool.find(x=>x.san===node.san);
+   if(ref)notes.push(compare.selectedOptions[0].text+' '+percent(ref.share)+(ref.count<30?' ⚠':''));
+   if(!stat&&ref?.share>=.1)notes.push(t('Нет в выборке','Missing from sample'));
+  }
+  if(m==='threat'&&line){
+   row.caption=node.san+' '+row.value;
+   if(node.san.endsWith('+')){
+    const replies=new Chess(node.fen).moves({verbose:true});
+    if(replies.length&&replies.every(reply=>new Chess(reply.after).moves().some(s=>s.endsWith('#')))){
+     notes.push(t('Форсированный мат в 2','Forced mate in 2'));
+     row.caption=node.san+' M2';
+    }
+   }
+  }
+  if(m==='engine'||m==='rare')row.caption=(row.engineLabel||node.san)+(m==='rare'?' '+percent(stat?.share):'');
+  row.notes=notes;
+ }
+ if(m==='rare')activeRows=activeRows.filter(r=>r.stat?.share<.05&&r.loss!=null&&r.loss<=30);
+ if(m==='wins')activeRows.sort((a,b)=>b.stat.winRate-a.stat.winRate);
+ motifs.textContent=m==='rare'&&!activeRows.length?t('Пока нет совпадений в MultiPV','No MultiPV matches yet'):'';
+
  suggestions=activeRows.map(r=>r.node).filter(n=>!current.kids.includes(n));
  previews.set(current,suggestions);
  renderGraph();
- arrows($('#arrows'),enabled(showArrows)?activeRows:[],black,highlight,choose);
+ const host=$('#arrows');
+ const shown=m==='heat'?[]:m==='threat'?activeRows.filter(r=>r.line&&/[+#x]/.test(r.node.san)&&(!focus.value||r.node.code.startsWith(focus.value))):m==='engine'?activeRows.filter(r=>r.line):activeRows;
+ arrows(host,enabled(showArrows)?shown:[],black,highlight,choose);
+ if(enabled(showArrows)&&['heat','threat'].includes(m))motifs.textContent=control(host,moves,black,side.value,focus.value,m==='threat');
  const list=$('#choices');
  list.replaceChildren();
  if(!activeRows.length)return;
@@ -331,10 +478,11 @@ function refresh(){
   const check=el(box,'button',line?value:'＋',()=>inspect(node));
   check.disabled=!variations;
   check.title=check.ariaLabel=t('Разобрать ход ','Analyze move ')+node.san;
-  if(line||stat)el(box,'small',[stat?.count.toLocaleString(),grades[level],line?.pv.slice(0,5).join(' ')].filter(Boolean).join(' · '));
+  if(row.notes.length)el(box,'small',[...row.notes,line?.pv.slice(0,5).join(' ')].filter(Boolean).join(' · '));
   if(stat)box.style.setProperty('--share',100*stat.share+'%');
  }
- if(activeRows.length<order.length)el(list,'button',t('Ещё ходы','More moves')+' · '+(order.length-activeRows.length),()=>{maxRows+=6;refresh()});
+ const count=personal||['prob','wins'].includes(m)?ranked.length:order.length;
+ if(m!=='rare'&&activeRows.length<count)el(list,'button',t('Ещё ходы','More moves')+' · '+(count-activeRows.length),()=>{maxRows+=6;refresh()});
 }
 function renderGraph(){
  const chain=new Set(path(current)),nodes=[],edges=[];

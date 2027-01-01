@@ -14,7 +14,9 @@ export async function loadGames(params,headers){
   if(kind==='ratings')url=lichess?'https://lichess.org/api/user/'+user:base+'/stats';
   else if(!lichess&&kind==='archives')url=base+'/games/archives';
   else if(kind==='games'&&['white','black'].includes(color)){
-    if(lichess)url='https://lichess.org/api/games/user/'+user+'?max=50&color='+color+'&clocks=false&evals=false&opening=false';
+    const until=params.get('until')||'';
+    if(until&&!/^\d{1,13}$/.test(until))return fail(400);
+    if(lichess)url='https://lichess.org/api/games/user/'+user+'?max=50&color='+color+'&clocks=false&evals=false&opening=false'+(until?'&until='+until:'');
     else if(/^20\d\d\/(0[1-9]|1[0-2])$/.test(month))url=base+'/games/'+month;
   }
   if(!url)return fail(400);
@@ -32,7 +34,7 @@ export async function loadGames(params,headers){
     const data=await upstream.json();
     if(kind==='games'){
       data.games=data.games.filter(g=>g.rules==='chess'&&g[color]?.username?.toLowerCase()===user.toLowerCase()&&g.pgn)
-        .slice(-50).map(g=>({rules:g.rules,[color]:g[color],pgn:g.pgn}));
+        .map(g=>({rules:g.rules,[color]:g[color],pgn:g.pgn}));
     }
     return new Response(JSON.stringify(data),{headers});
   }catch(error){return fail(error.name==='TimeoutError'?504:502)}

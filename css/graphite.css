@@ -568,3 +568,18 @@ body .tool-page input[type=file]::file-selector-button{
 .game-report .opponent-prep form>*{flex:1 1 140px;min-width:0}
 .game-report .opponent-prep input{font:inherit;background:var(--panel-2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:9px}
 .game-report .opponent-prep p{overflow-wrap:anywhere}
+.game-report .report-source form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.report-source form label{flex:1 1 145px;min-width:0}
+.review-pair:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.review-pair>div{display:grid;gap:4px;background:var(--panel-2);border-radius:10px;padding:12px}
+.review-pair strong{font-size:24px;font-variant-numeric:tabular-nums}
+.review-pair small,.review-coach small,.review-moments small{color:var(--muted)}
+.review-moments:not([hidden]),.review-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}
+.review-coach:not([hidden]){border-left:4px solid var(--accent,var(--mint));padding:12px;background:var(--panel-2);margin-bottom:12px}
+.review-coach>small{display:block;margin-top:6px}
+.review-coach p{margin:8px 0}
+.game-report [data-severity="1"]{--accent:#e5b248}
+.game-report [data-severity="2"]{--accent:#ee8642}
+.game-report [data-severity="3"]{--accent:#e45562}
+.game-report .game-notation button.missed,.game-report .review-moments button{box-shadow:inset 0 -3px var(--accent)}
+.game-report .eval-graph button:is([data-severity="1"],[data-severity="2"],[data-severity="3"]):before{content:"";position:absolute;top:2px;left:50%;width:6px;height:6px;border-radius:50%;background:var(--accent);z-index:1}

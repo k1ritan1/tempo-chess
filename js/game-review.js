@@ -31,7 +31,7 @@ export function parseGames(text,color,user=''){
     const mode=!seconds?null:seconds<180?'bullet':seconds<600?'blitz':seconds<1800?'rapid':'long';
     const rating=Number(h[side+'Elo'])||null;
     games.push({gameId,source:publicLink,time:h.UTCTime,mode,rating,moves,history,outcome,notation,phases:timeline(history),start:notation.slice(0,20),eco:h.ECO,date:h.UTCDate||h.Date,opponent:h[side==='White'?'Black':'White']});
-    if(games.length===50)break;
+
   }
   return {games,skipped};
 }
@@ -85,6 +85,9 @@ export async function evaluateMoves(moves,signal,progress,onScore,limit=depth())
       const loss=numeric(best.score)-numeric(played.score);
       // Positive scores always favour White on the plot.
       const mark=assessment(numeric(best.score),numeric(played.score),limit);
+      if(mark[2]){
+        mark[5]=[played,best].map(result=>variation(m.before,result).split('  (')[0].split(' '));
+      }
       onScore?.(i,(m.color==='w'?1:-1)*numeric(played.score),mark);
       if(!mark[2])continue;
       const suggested=new Chess(m.before).move({from:best.move.slice(0,2),to:best.move.slice(2,4),promotion:best.move[4]});

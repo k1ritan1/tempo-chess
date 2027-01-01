@@ -1,6 +1,7 @@
 import {path,initial} from './model.js';
 import {t} from '../language.js';
 import {profile} from '../profile.js';
+import {explorerStats} from '../lichess-explorer.js';
 const cache=new Map();
 const json=new Map();
 const sum=r=>r.white+r.draws+r.black;
@@ -42,22 +43,17 @@ async function live(fen,rating,speed,signal){
  const key=String(query);
  if(cache.get(key)?.expires>Date.now())return cache.get(key).data;
  if(Date.now()<until)throw Error(t('Лимит Lichess. Подождите минуту.','Rate limit. Wait a minute.'));
- const token=sessionStorage.getItem('lichess-explorer-token')||localStorage.getItem('lichess-explorer-token');
- if(!token)throw Error(t('Нужен токен Lichess. Откройте настройки Explorer.','Configure a Lichess token in Explorer settings.'));
  await new Promise(resolve=>setTimeout(resolve,350));
  signal.throwIfAborted();
- const res=await fetch('https://explorer.lichess.ovh/lichess?'+query,{
-  headers:{Authorization:'Bearer '+token},credentials:'omit',redirect:'error',
-  signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])
- });
- if(res.status===429){
-  const retry=res.headers.get('Retry-After');
-  until=Math.max(Date.now()+60000,Date.now()+1000*(Number(retry)||0),Date.parse(retry)||0);
-  throw Error(t('Лимит Lichess. Повторите позже.','Rate limited. Retry later.'));
+ let data;
+ try{data=await explorerStats(fen,rating,speed,signal)}
+ catch(error){
+  if(error.status===429){
+   until=Date.now()+Math.max(2,error.retry||60)*1000;
+   throw Error(t('Лимит Lichess. Повторите позже.','Rate limited. Retry later.'));
+  }
+  throw error;
  }
- if([401,403].includes(res.status))throw Error(t('Проверьте токен Lichess.','Check your Lichess token.'));
- if(!res.ok)throw Error('Lichess · HTTP '+res.status);
- const data=await res.json();
  const valid=row=>['white','draws','black'].every(k=>Number.isSafeInteger(row[k])&&row[k]>=0);
  if(!Array.isArray(data.moves)||!valid(data)||!data.moves.every(valid))throw Error('Lichess · JSON');
  if(cache.size>=200)cache.delete(cache.keys().next().value);

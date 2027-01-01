@@ -4,7 +4,6 @@ import {t} from './language.js';
 const tours={
  explorer:[
   ['.explorer-settings select','Выберите рейтинг соперников для сравнения.','Choose the player rating range for comparison.'],
-  ['.explorer-settings input[type=password]','Личный токен нужен только для сетевых частот. Не отправляйте его другим людям.','A personal token is only needed for online frequencies. Keep it private.']
  ],
  clock:[
   ['#time-sheet .tstats','Сравните время сегодня, за неделю и за месяц.','Compare time today, this week and this month.'],

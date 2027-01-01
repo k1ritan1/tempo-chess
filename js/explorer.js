@@ -1,10 +1,8 @@
 import {showPage} from './tool-page.js';
 import { lang, t } from "./language.js";
-// The token never enters the training store, Supabase or SQLite.
-const secretKey = "lichess-explorer-token";
-let token =
-  sessionStorage.getItem(secretKey) || localStorage.getItem(secretKey) || "";
+import {explorerStats} from "./lichess-explorer.js";
 let rating = localStorage.getItem("explorer-rating") || "1600";
+let source = localStorage.getItem("explorer-source") || "live";
 let enabled = localStorage.getItem("explorer-enabled") === "yes";
 const cache = new Map();
 const panels = new Set();
@@ -59,7 +57,7 @@ let running = false,
 function refresh() {
   clearTimeout(timeout);
   for (const panel of panels) panel.paint();
-  if (token && enabled && !running) timeout = setTimeout(requestLatest, 170);
+  if (enabled && source==="live" && !running) timeout = setTimeout(requestLatest, 170);
 }
 function current() {
   return [...panels]
@@ -79,7 +77,7 @@ function percent(move, total) {
 }
 async function requestLatest() {
   const panel = current();
-  if (!token || !enabled || !panel || running) return;
+  if (!enabled || source!=="live" || !panel || running) return;
   const fen = [panel.last?.before, panel.fen].find(
     (f) => f && !cache.has(cacheKey(f)),
   );
@@ -91,42 +89,18 @@ async function requestLatest() {
   }
   running = true;
   const key = cacheKey(fen);
-  const auth = token;
-  const params = new URLSearchParams({
-    fen,
-    ratings: rating,
-    speeds: "blitz,rapid,classical",
-    moves: 50,
-    topGames: 0,
-    recentGames: 0,
-  });
   try {
-    const res = await fetch("https://explorer.lichess.ovh/lichess?" + params, {
-      headers: { Authorization: "Bearer " + auth },
-      signal: AbortSignal.timeout(8500),
-    });
-    if (auth !== token || !enabled) return;
-    if (res.status === 429) {
-      nextAllowed =
-        Date.now() +
-        Math.max(60, Number(res.headers.get("retry-after")) || 0) * 1000;
-      return;
-    }
-    if (res.status === 401 || res.status === 403) {
-      token = "";
-      localStorage.removeItem(secretKey);
-      sessionStorage.removeItem(secretKey);
-      enabled = false;
-      for (const item of panels) item.toggle.textContent = "Проверить токен";
-      return;
-    }
-    if (!res.ok) throw Error();
-    const data = await res.json();
+    const data = await explorerStats(fen,rating,'blitz,rapid,classical');
+    if (!enabled) return;
     const total = data.white + data.black + data.draws;
     if (!Array.isArray(data.moves) || !Number.isFinite(total)) throw Error();
     if (cache.size >= 300) cache.delete(cache.keys().next().value);
     cache.set(key, { total, moves: data.moves });
-  } catch {
+  } catch (error) {
+    if(error.status===429){
+      nextAllowed=Date.now()+Math.max(2,error.retry||60)*1000;
+      return;
+    }
     cache.set(key, { error: true });
     setTimeout(() => {
       if (cache.get(key)?.error) {
@@ -145,40 +119,27 @@ function settings() {
   dialog.className = "plan-dialog explorer-settings";
   dialog.innerHTML = `<form>
     <h2>Lichess Explorer</h2>
-    <p>Частота ходов в блице, рапиде и классике</p>
-    <label>Рейтинг <select>${[400, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500].map((n) => "<option>" + n + "</option>").join("")}</select></label>
-    <input type="password" autocomplete="off" aria-label="Токен Lichess" placeholder="${token ? "Заменить токен" : "Вставьте токен Lichess"}">
-    <label><input type="checkbox"> Запомнить токен на этом устройстве</label>
-    <div class="presets"><button type="button" id="forget">${token ? "Удалить токен" : "Отмена"}</button><button id="depth-go">Включить</button></div>
+    <p>${t('Частота ходов в блице, рапиде и классике. Личный токен не нужен.','Move frequency in blitz, rapid and classical. No personal token needed.')}</p>
+    <label>${t('Рейтинг','Rating')} <select>${[400,1000,1200,1400,1600,1800,2000,2200,2500].map(n=>'<option>'+n+'</option>').join('')}</select></label>
+    <label>${t('Источник','Source')} <select name="source"><option value="live">${t('Lichess онлайн','Lichess online')}</option><option value="course">${t('Текущий курс','Current course')}</option></select></label>
+    <div class="presets"><button type="button" id="forget">${t('Отмена','Cancel')}</button><button>${t('Сохранить','Save')}</button></div>
   </form>`;
   document.body.append(dialog);
-  const form = dialog.querySelector("form");
-  const [secret, remember] = form.querySelectorAll("input");
-  secret.required = !token;
-  remember.checked = !!localStorage.getItem(secretKey);
-  form.querySelector("select").value = rating;
-  dialog.onclose = () => dialog.remove();
-  function save(value) {
-    token = value;
-    localStorage.removeItem(secretKey);
-    sessionStorage.removeItem(secretKey);
-    if (token)
-      (remember.checked ? localStorage : sessionStorage).setItem(
-        secretKey,
-        token,
-      );
-    rating = form.querySelector("select").value;
-    localStorage.setItem("explorer-rating", rating);
+  const form=dialog.querySelector('form');
+  form.querySelector('select').value=rating;
+  form.elements.source.value=source;
+  dialog.onclose=()=>dialog.remove();
+  form.onsubmit=e=>{
+    e.preventDefault();
+    rating=form.querySelector('select').value;
+    source=form.elements.source.value;
+    localStorage.setItem('explorer-source',source);
+    localStorage.setItem('explorer-rating',rating);
     cache.clear();
     dialog.close();
-    setEnabled(!!token);
-  }
-  form.onsubmit = (e) => {
-    e.preventDefault();
-    save(secret.value.trim() || token);
+    refresh();
   };
-  form.querySelector("#forget").onclick = () =>
-    token ? save("") : dialog.close();
+  form.querySelector('#forget').onclick=()=>dialog.close();
   showPage(dialog,'explorer');
 }
 function setEnabled(value) {
@@ -206,7 +167,7 @@ export function explorer(root, results) {
     root.closest("dialog")?.querySelector("#sandbox") ||
     document.querySelector("#board");
   root.innerHTML =
-    '<button type="button" class="live-toggle">Частоты</button><button type="button" class="live-settings" title="Рейтинг и токен Lichess"></button>';
+    '<button type="button" class="live-toggle">Частоты</button><button type="button" class="live-settings" title="Lichess Explorer"></button>';
   const [toggle, config] = root.children;
   toggle.onclick = () => setEnabled(!enabled);
   config.onclick = settings;
@@ -221,13 +182,12 @@ export function explorer(root, results) {
       toggle.title = enabled
         ? "Выключить частоты Lichess (F)"
         : "Включить частоты Lichess (F)";
-      config.textContent = token?rating+" ▾":t("Курс","Course")+" ▾";
-      if(!token)toggle.title=t("Доля ходов в вариантах курса (F)","Move distribution in this course (F)");
+      config.textContent = rating+" ▾";
       config.title=t('Настроить Lichess Explorer','Configure Lichess Explorer');
       results.hidden = !enabled;
       results.replaceChildren();
       if (!enabled) return showBadge(board);
-      if(!token){
+      if(source==="course"){
         showBadge(board);
         showCourseMoves(this.fen,results);
         return groupMoves(results);
